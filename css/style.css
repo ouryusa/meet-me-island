@@ -1,0 +1,2132 @@
+/* Meet Me Island - 可愛い2DパステルUI */
+:root {
+  --sky-top: #cbeeff;
+  --sky-bottom: #eef9ff;
+  --grass: #9be07a;
+  --grass-dark: #74c454;
+  --sand: #ffe6a7;
+  --sea: #56c2e6;
+  --wood: #b87c4c;
+  --cream: #fffdf7;
+  --ink: #38434f;
+  --ink-muted: #667586;
+  --primary: #3b9c79;
+  --primary-hover: #2f8264;
+  --accent: #f39c4b;
+  --accent-hover: #dd8433;
+  --soft: #eef5f2;
+  --border: #dce8e2;
+  --danger: #d9534f;
+  --shadow: 0 12px 30px rgba(45, 72, 65, 0.14);
+  --radius: 20px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", "Yu Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--ink);
+  background: linear-gradient(180deg, #dff4ff 0%, #f5fbef 100%);
+  min-height: 100vh;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.app-shell {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 14px 16px 24px;
+}
+
+/* ヘッダー */
+.top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: rgba(255, 253, 247, 0.92);
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 16px;
+  box-shadow: 0 6px 18px rgba(56, 67, 79, 0.07);
+  margin-bottom: 14px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand-icon {
+  font-size: 2rem;
+}
+
+.brand-title {
+  margin: 0;
+  font-size: 1.25rem;
+  color: #2c6e58;
+}
+
+.brand-sub {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.status-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  background: var(--soft);
+  border: 1px solid var(--border);
+}
+
+.pill-day { background: #fff4d8; border-color: #f3d38b; }
+.pill-age { background: #e8f5ff; border-color: #b9dcf7; }
+.pill-coin { background: #fff9db; border-color: #eed47a; }
+.pill-mode { background: #eaf7ef; border-color: #b7e2c8; }
+
+.top-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ボタン */
+.btn {
+  border: none;
+  border-radius: 14px;
+  padding: 9px 14px;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.btn:hover {
+  transform: translateY(-1px);
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn-lg {
+  padding: 12px 20px;
+  font-size: 1.02rem;
+  border-radius: 16px;
+}
+
+.btn-primary {
+  background: var(--primary);
+  color: #fff;
+  box-shadow: 0 4px 0 #266b52;
+}
+.btn-primary:hover { background: var(--primary-hover); }
+
+.btn-accent {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 4px 0 #be6c22;
+}
+.btn-accent:hover { background: var(--accent-hover); }
+
+.btn-soft {
+  background: var(--soft);
+  color: var(--ink);
+  border: 1.5px solid var(--border);
+}
+.btn-soft:hover { background: #e1efe9; }
+
+.btn-danger-soft {
+  background: #fdecec;
+  color: #a9322f;
+  border: 1.5px solid #f5c6c5;
+}
+
+.btn-icon {
+  background: var(--soft);
+  border: 1.5px solid var(--border);
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  font-size: 1rem;
+  cursor: pointer;
+  color: var(--ink);
+}
+
+.badge {
+  display: inline-block;
+  background: var(--accent);
+  color: #fff;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 0.78rem;
+}
+
+/* メイン島カード */
+.island-card {
+  background: var(--cream);
+  border: 3px solid var(--border);
+  border-radius: 26px;
+  padding: 14px;
+  box-shadow: var(--shadow);
+}
+
+.island-canvas-wrap {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  min-height: 360px;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 2px solid #cbe7f0;
+  background: #cceeff;
+  position: relative;
+}
+
+.island-canvas-wrap svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.island-clickable {
+  cursor: pointer;
+  transition: filter 0.16s ease;
+}
+
+.island-clickable:hover {
+  filter: drop-shadow(0 0 8px rgba(255, 245, 165, 0.95));
+}
+
+.island-clickable:hover .spot-label-bg {
+  stroke-width: 3.5;
+}
+
+.island-clickable.nearby {
+  filter: drop-shadow(0 0 10px rgba(255, 224, 102, 0.95));
+}
+
+.island-walk-hint {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  background: rgba(255, 253, 247, 0.92);
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink);
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(45, 72, 65, 0.12);
+}
+
+.island-nearby-action {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 5;
+}
+
+.island-canvas-wrap svg {
+  cursor: pointer;
+  user-select: none;
+}
+
+.island-hud-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.guide-bubble {
+  flex: 1 1 320px;
+  background: #f4fbf8;
+  border: 2px solid #cce7db;
+  border-radius: 16px;
+  padding: 11px 16px;
+  font-size: 0.96rem;
+  line-height: 1.5;
+}
+
+.island-quick-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* アニメーション */
+@keyframes bobbing {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes cloudDrift {
+  0%, 100% { transform: translateX(0px); }
+  50% { transform: translateX(18px); }
+}
+
+@keyframes sparklePulse {
+  0%, 100% { opacity: 0.55; transform: scale(0.95); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
+.anim-bob { animation: bobbing 2.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.anim-cloud { animation: cloudDrift 10s ease-in-out infinite; }
+.anim-sparkle { animation: sparklePulse 2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+
+/* モーダル共通 */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(31, 48, 56, 0.48);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 100;
+}
+
+.modal-card {
+  width: min(560px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--cream);
+  border: 3px solid var(--border);
+  border-radius: 26px;
+  padding: 20px 22px;
+  box-shadow: 0 22px 48px rgba(24, 42, 48, 0.25);
+}
+
+.modal-wide {
+  width: min(760px, 100%);
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 2px dashed var(--border);
+}
+
+.modal-header h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  color: #2c6e58;
+}
+
+/* ウェルカム画面 */
+.welcome-hero {
+  text-align: center;
+  margin-bottom: 16px;
+}
+
+.welcome-owl-badge {
+  font-size: 2.8rem;
+  margin-bottom: 4px;
+}
+
+.welcome-hero h2 {
+  margin: 0 0 8px;
+  color: #2c6e58;
+}
+
+.welcome-lead {
+  margin: 0;
+  color: var(--ink-muted);
+  line-height: 1.6;
+  font-size: 0.95rem;
+}
+
+.age-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.age-card {
+  background: #fff;
+  border: 2.5px solid var(--border);
+  border-radius: 18px;
+  padding: 12px;
+  text-align: center;
+  cursor: pointer;
+  font-family: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transition: all 0.15s ease;
+}
+
+.age-card:hover { border-color: var(--primary); }
+.age-card.selected {
+  background: #eaf8f2;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(59, 156, 121, 0.18);
+}
+
+.age-emoji { font-size: 1.6rem; }
+.age-card small { color: var(--ink-muted); font-size: 0.8rem; }
+
+.welcome-footer {
+  text-align: center;
+}
+
+.hint-text {
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  margin: 0 0 12px;
+}
+
+/* 釣り＆選択画面 */
+.scene-box {
+  background: #f6fbf9;
+  border: 2px solid var(--border);
+  border-radius: 18px;
+  padding: 16px;
+}
+
+.scene-step-tag {
+  display: inline-block;
+  background: #e3f4ec;
+  color: #276952;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.scene-title {
+  margin: 0 0 8px;
+  font-size: 1.15rem;
+}
+
+.scene-dialogue {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: #fff;
+  border: 2px solid var(--border);
+  border-radius: 16px;
+  padding: 12px;
+  margin: 10px 0 14px;
+}
+
+.char-badge {
+  font-size: 2.1rem;
+  flex-shrink: 0;
+}
+
+.choice-list {
+  display: grid;
+  gap: 10px;
+}
+
+.choice-btn {
+  text-align: left;
+  background: #fff;
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  font-family: inherit;
+  font-size: 0.96rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.choice-btn:hover {
+  border-color: var(--primary);
+  background: #f0faf5;
+}
+
+.choice-btn strong { color: #245c49; }
+.choice-btn small { color: var(--ink-muted); }
+
+/* 釣りミニゲームエリア */
+.fishing-pond {
+  background: linear-gradient(180deg, #b8ebff 0%, #64c8ea 45%, #3aa3cc 100%);
+  border: 2px solid #8bd5ee;
+  border-radius: 18px;
+  padding: 16px;
+  text-align: center;
+  position: relative;
+  min-height: 210px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 0;
+}
+
+.fishing-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.fish-bobber-stage {
+  font-size: 2.4rem;
+  padding: 12px 22px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.35);
+  transition: transform 0.15s ease;
+}
+
+.fish-bobber-stage.biting {
+  background: #fff3b0;
+  transform: scale(1.15);
+  box-shadow: 0 0 0 6px rgba(255, 221, 87, 0.45);
+}
+
+.fishing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 10px;
+}
+
+.caught-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  justify-content: center;
+}
+
+.fish-chip {
+  background: #fff;
+  border: 1.5px solid #bfe3ef;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+/* フクロウチャット */
+.owl-header-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.owl-avatar-sm {
+  font-size: 2rem;
+}
+
+.owl-subtitle {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.owl-chat-log {
+  background: #f3faf7;
+  border: 2px solid var(--border);
+  border-radius: 18px;
+  padding: 14px;
+  height: 290px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.chat-msg {
+  max-width: 86%;
+  padding: 10px 14px;
+  border-radius: 16px;
+  line-height: 1.55;
+  font-size: 0.94rem;
+  white-space: pre-wrap;
+}
+
+.chat-msg.owl {
+  align-self: flex-start;
+  background: #fff;
+  border: 2px solid #d5ebe1;
+  border-bottom-left-radius: 4px;
+}
+
+.chat-msg.player {
+  align-self: flex-end;
+  background: #dff3ea;
+  border: 2px solid #b8e0ce;
+  border-bottom-right-radius: 4px;
+}
+
+.chat-msg.system {
+  align-self: center;
+  background: #fff8e1;
+  border: 1.5px solid #f0d78c;
+  font-size: 0.86rem;
+  max-width: 96%;
+}
+
+.safety-banner {
+  background: #fff3f2;
+  border: 2px solid #f3b5b2;
+  color: #7c2422;
+  border-radius: 16px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.safety-banner strong {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.owl-quick-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.owl-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.chat-input {
+  flex: 1;
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 0.94rem;
+  background: #fff;
+}
+
+.chat-input:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+/* 図鑑・行動ログ */
+.zukan-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.zukan-card {
+  background: #fff;
+  border: 2px solid var(--border);
+  border-radius: 18px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.zukan-card.locked {
+  background: #f5f7f6;
+  opacity: 0.7;
+  border-style: dashed;
+}
+
+.zukan-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.zukan-emoji {
+  font-size: 2rem;
+}
+
+.zukan-evidence {
+  background: #f4fbf8;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 0.84rem;
+  color: #36594d;
+}
+
+.zukan-reward {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #b8661e;
+}
+
+.log-item {
+  background: #fff;
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 14px;
+  margin-bottom: 8px;
+  font-size: 0.9rem;
+}
+
+.log-item-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  margin-bottom: 4px;
+}
+
+/* 設定 */
+.setting-block {
+  padding: 12px 0;
+  border-bottom: 1.5px dashed var(--border);
+}
+.setting-block:last-child { border-bottom: none; }
+
+.setting-label {
+  display: block;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.setting-desc {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+  line-height: 1.5;
+}
+
+.api-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.setting-status {
+  margin: 8px 0 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.age-pills-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 成長お祝いトースト */
+.celebration-toast {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #2c6e58;
+  color: #fff;
+  padding: 13px 22px;
+  border-radius: 18px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25);
+  z-index: 200;
+  font-weight: 700;
+  max-width: min(560px, 92vw);
+  text-align: center;
+}
+
+@media (max-width: 680px) {
+  .age-grid { grid-template-columns: 1fr; }
+  .island-canvas-wrap { min-height: 250px; }
+  .api-input-row, .owl-input-row { flex-direction: column; }
+}
+
+
+/* 年齢帯に応じたデザイン進化 */
+body.theme-preschool {
+  background: linear-gradient(180deg, #fff4d6 0%, #e7fbef 100%);
+  --radius: 24px;
+}
+
+body.theme-junior {
+  background: linear-gradient(180deg, #d6ecff 0%, #eef4ff 100%);
+  --primary: #2d7fa8;
+  --primary-hover: #24688b;
+  --accent: #e68a3e;
+  --radius: 16px;
+}
+
+body.theme-high {
+  background: linear-gradient(180deg, #e7eaf4 0%, #f5efe9 100%);
+  --cream: #fcfbf9;
+  --ink: #2a3342;
+  --primary: #3b5e8a;
+  --primary-hover: #2c496e;
+  --accent: #c96f4b;
+  --accent-hover: #ad5938;
+  --border: #d5dce6;
+  --soft: #edf1f7;
+  --radius: 14px;
+}
+
+/* 新しい遊びボタンのカラー */
+.btn-pink {
+  background: #e06b96;
+  color: #fff;
+  box-shadow: 0 4px 0 #b0486f;
+}
+.btn-pink:hover { background: #cc5883; }
+
+.btn-leaf {
+  background: #4fa856;
+  color: #fff;
+  box-shadow: 0 4px 0 #367d3c;
+}
+.btn-leaf:hover { background: #419147; }
+
+.btn-consult {
+  background: #8c70d6;
+  color: #fff;
+  box-shadow: 0 4px 0 #664ca8;
+}
+.btn-consult:hover { background: #795dc4; }
+
+/* カラオケ・虫取りステージ */
+.karaoke-stage {
+  background: linear-gradient(180deg, #ffe2f0 0%, #ffc4dd 50%, #e5a5d6 100%);
+  border: 2px solid #f2a8c8;
+  border-radius: 18px;
+  padding: 16px;
+  text-align: center;
+  min-height: 205px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 0;
+}
+
+.forest-stage {
+  background: linear-gradient(180deg, #d7f5c4 0%, #99db7d 50%, #66b85a 100%);
+  border: 2px solid #82cc6a;
+  border-radius: 18px;
+  padding: 16px;
+  text-align: center;
+  min-height: 205px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 0;
+}
+
+/* オリジナルタイプカード */
+.typecard-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.typecard-progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.type-progress-pill {
+  background: #f2f5f4;
+  border: 1.5px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.type-progress-pill.done {
+  background: #e6f7ee;
+  border-color: #a8dec0;
+  color: #216649;
+}
+
+.typecard-sheet {
+  background: linear-gradient(180deg, #ffffff 0%, #f5fbf8 100%);
+  border: 2.5px solid #bfe0d2;
+  border-radius: 22px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.typecard-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-bottom: 2px dashed var(--border);
+  padding-bottom: 12px;
+}
+
+.typecard-badge {
+  font-size: 2.5rem;
+  background: #fff6e0;
+  border: 2px solid #f2d58b;
+  border-radius: 18px;
+  padding: 10px 14px;
+  flex-shrink: 0;
+}
+
+.typecard-sub {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.typecard-name {
+  margin: 2px 0 4px;
+  font-size: 1.32rem;
+  color: #24634f;
+}
+
+.typecard-tagline {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--ink);
+}
+
+.typecard-axes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #fff;
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  padding: 12px 14px;
+}
+
+.axis-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.axis-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.axis-bar-track {
+  position: relative;
+  height: 12px;
+  background: #e6f0ec;
+  border-radius: 999px;
+}
+
+.axis-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+  border-radius: 999px;
+}
+
+.axis-bar-dot {
+  position: absolute;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  background: #fff;
+  border: 3px solid var(--primary);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.typecard-reframe {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.reframe-block {
+  background: #fff;
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 14px;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.reframe-block strong {
+  display: block;
+  color: #24634f;
+  margin-bottom: 4px;
+}
+
+.reframe-block p {
+  margin: 0;
+}
+
+.mission-box {
+  margin-top: 8px;
+  background: #fff8e4;
+  border: 1.5px solid #f0d484;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-weight: 700;
+  color: #855613;
+}
+
+.typecard-ai-box {
+  background: #eef8f4;
+  border: 2px solid #9fd4be;
+  border-radius: 14px;
+  padding: 12px 14px;
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+
+.typecard-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+
+/* ===== 3Dワールド＆リアルタイムHUD・レア演出 ===== */
+.island-card-3d {
+  padding: 12px;
+}
+
+.world3d-stage {
+  position: relative;
+  width: 100%;
+  height: min(64vh, 560px);
+  min-height: 410px;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 2px solid #bfe0ed;
+  background: #8ad8ff;
+}
+
+.world3d-canvas-wrap {
+  width: 100%;
+  height: 100%;
+}
+
+.world3d-canvas-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.hud-overlay-top-left {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  background: rgba(255, 253, 247, 0.9);
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  color: var(--ink);
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(30, 50, 60, 0.12);
+}
+
+.hud-overlay-top-right {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  gap: 8px;
+}
+
+.btn-sm {
+  padding: 6px 12px;
+  font-size: 0.84rem;
+  border-radius: 12px;
+}
+
+.badge-dark {
+  background: rgba(0, 0, 0, 0.22);
+}
+
+/* 釣りファイトHUD & 虫警戒HUD */
+.fight-hud,
+.bug-hud {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, 92%);
+  background: rgba(255, 253, 247, 0.95);
+  border: 2.5px solid var(--accent);
+  border-radius: 18px;
+  padding: 12px 16px;
+  box-shadow: 0 10px 26px rgba(30, 50, 60, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.bug-hud {
+  border-color: #4fa856;
+}
+
+.fight-title {
+  font-weight: 800;
+  font-size: 0.95rem;
+  text-align: center;
+  color: #b45309;
+}
+
+.meter-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.meter-track {
+  width: 100%;
+  height: 12px;
+  background: #e5ece9;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.08s linear;
+}
+
+.progress-fill {
+  background: linear-gradient(90deg, #34d399, #059669);
+}
+
+.tension-fill {
+  background: linear-gradient(90deg, #60a5fa, #f59e0b);
+}
+
+.tension-fill.danger,
+.alert-fill.danger {
+  background: linear-gradient(90deg, #f97316, #dc2626);
+}
+
+.alert-fill {
+  background: linear-gradient(90deg, #86efac, #facc15);
+}
+
+/* 下部3Dコントロールバー */
+.world3d-controls {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tool-switcher {
+  display: flex;
+  gap: 6px;
+  background: rgba(255, 253, 247, 0.92);
+  padding: 5px;
+  border-radius: 16px;
+  border: 2px solid var(--border);
+}
+
+.tool-btn {
+  border: none;
+  background: transparent;
+  padding: 7px 11px;
+  border-radius: 11px;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 0.86rem;
+  cursor: pointer;
+  color: var(--ink);
+}
+
+.tool-btn.active {
+  background: var(--primary);
+  color: #fff;
+}
+
+.tool-btn kbd {
+  font-size: 0.72rem;
+  opacity: 0.75;
+  margin-left: 2px;
+}
+
+.action-buttons-3d {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+@keyframes pulseAction {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(243, 156, 75, 0.7); }
+  50% { box-shadow: 0 0 0 12px rgba(243, 156, 75, 0); }
+}
+.pulse-btn {
+  animation: pulseAction 0.8s infinite;
+}
+
+/* 捕獲＆レア演出モーダル */
+.modal-catch {
+  text-align: center;
+  position: relative;
+}
+
+.catch-rarity-rare {
+  border-color: #f59e0b;
+  background: linear-gradient(180deg, #fffbeb 0%, #ffffff 100%);
+}
+
+.catch-rarity-super_rare {
+  border-color: #c026d3;
+  background: linear-gradient(180deg, #fdf4ff 0%, #fff7ed 50%, #ffffff 100%);
+  box-shadow: 0 0 36px rgba(192, 38, 211, 0.35);
+}
+
+.catch-banner {
+  display: inline-block;
+  color: #fff;
+  font-weight: 800;
+  font-size: 1rem;
+  padding: 6px 18px;
+  border-radius: 999px;
+  margin-bottom: 8px;
+}
+
+.catch-emoji {
+  font-size: 4.2rem;
+  line-height: 1.1;
+  margin: 4px 0;
+}
+
+.catch-name {
+  margin: 4px 0 8px;
+  font-size: 1.5rem;
+  color: var(--ink);
+}
+
+.catch-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.pill-new {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #b45309;
+}
+
+.catch-desc {
+  margin: 0 0 14px;
+  font-size: 0.94rem;
+  color: var(--ink-muted);
+}
+
+/* 図鑑タブ・レアバッジ・アンロックカード */
+.zukan-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.zukan-section-title {
+  margin: 4px 0 10px;
+  font-size: 1rem;
+  color: #2c6e58;
+}
+
+.rarity-pill {
+  display: inline-block;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.zukan-meta-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  border-top: 1px dashed var(--border);
+  padding-top: 6px;
+}
+
+.zukan-card.rarity-rare {
+  border-color: #f59e0b;
+}
+
+.zukan-card.rarity-super_rare {
+  border-color: #c026d3;
+  background: linear-gradient(180deg, #fdf4ff, #ffffff);
+}
+
+.unlock-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.unlock-card {
+  background: #fff;
+  border: 2px solid var(--border);
+  border-radius: 18px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.unlock-card.owned {
+  background: #f1faf5;
+  border-color: #9dd9ba;
+}
+
+.unlock-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.unlock-emoji {
+  font-size: 2.2rem;
+  flex-shrink: 0;
+}
+
+.unlock-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1.5px dashed var(--border);
+}
+
+.unlock-effect {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #2b6e55;
+}
+
+.unlock-done-pill {
+  background: #dff5ea;
+  color: #1f6b4a;
+  font-weight: 800;
+  font-size: 0.84rem;
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+
+
+/* 得意なところ・ちょっと苦手なところの2分割表示＆音声ボタン */
+.good-weak-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.block-good {
+  background: #f0faf4;
+  border-color: #9dd9b8;
+}
+
+.block-weak {
+  background: #fff9ef;
+  border-color: #f2cf94;
+}
+
+.block-weak strong {
+  color: #a65c14;
+}
+
+.zukan-mini-good {
+  background: #eefaf3;
+  border-radius: 10px;
+  padding: 6px 8px;
+  font-size: 0.83rem;
+}
+
+.zukan-mini-weak {
+  background: #fff8eb;
+  border-radius: 10px;
+  padding: 6px 8px;
+  font-size: 0.83rem;
+}
+
+.btn-speak-mini {
+  margin-top: 6px;
+  border: 1.5px solid var(--border);
+  background: var(--soft);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.btn-speak-mini:hover {
+  background: #dceee6;
+}
+
+@media (max-width: 680px) {
+  .good-weak-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+/* 時間帯・コンボ・ミニミッション・まめちしき */
+.pill-time {
+  background: #eaf4ff;
+  border: 1.5px solid #9dc9f5;
+  cursor: pointer;
+  font-family: inherit;
+  color: #1f4d7a;
+}
+.pill-time:hover {
+  background: #d7ebff;
+}
+
+.pill-combo {
+  background: #fff0e0;
+  border-color: #f59e0b;
+  color: #b45309;
+}
+
+.hud-top-left-stack {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+  max-width: min(560px, 68%);
+}
+
+.hud-overlay-top-left-card {
+  background: rgba(255, 253, 247, 0.9);
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  padding: 5px 11px;
+  font-size: 0.78rem;
+  color: var(--ink);
+  box-shadow: 0 4px 12px rgba(30, 50, 60, 0.12);
+}
+
+.hud-mission-pill {
+  display: inline-block;
+  align-self: flex-start;
+  background: rgba(255, 247, 224, 0.96);
+  border: 2px solid #f0b84b;
+  border-radius: 12px;
+  padding: 6px 12px;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #8a4b08;
+  box-shadow: 0 4px 12px rgba(30, 50, 60, 0.14);
+}
+
+.catch-trivia {
+  background: #f2faf6;
+  border: 1.5px solid #b5e0c9;
+  border-radius: 14px;
+  padding: 9px 12px;
+  margin: 0 0 10px;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  text-align: left;
+  color: #245744;
+}
+
+.zukan-trivia {
+  margin: 2px 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: #425a52;
+}
+
+
+/* 体力・りんご・ひとやすみピル */
+.pill-stamina {
+  background: #e9f9ef;
+  border-color: #8fd4a8;
+  color: #1f6b41;
+}
+
+.pill-stamina.low {
+  background: #fdecec;
+  border-color: #f09595;
+  color: #b42318;
+  animation: pulseAction 1.2s infinite;
+}
+
+.pill-apple,
+.pill-rest {
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.pill-apple {
+  background: #fff0f0;
+  border: 1.5px solid #f4a4a4;
+  color: #9e2a2b;
+}
+.pill-apple:hover { background: #ffe0e0; }
+
+.pill-rest {
+  background: #f0edff;
+  border: 1.5px solid #c3b5f5;
+  color: #4b369d;
+}
+.pill-rest:hover { background: #e2dcff; }
+
+/* =========================================================
+ * ファブレット・タブレット対応（タッチ操作・バーチャルパッド・縦横レスポンシブ）
+ * ========================================================= */
+html,
+body {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+.btn,
+.tool-btn,
+.pill,
+.choice-btn,
+.age-card,
+.btn-icon {
+  touch-action: manipulation;
+}
+
+.world3d-stage,
+.world3d-canvas-wrap,
+.world3d-canvas-wrap canvas,
+.touch-joystick,
+#btn-primary-action {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.top-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.menu-toggle-btn {
+  display: none;
+  flex-shrink: 0;
+}
+
+.sub-action-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+/* タッチ端末ではキーボードショートカット表記を隠して見やすく */
+body.is-touch .tool-btn kbd {
+  display: none;
+}
+
+/* iOS Safari で入力欄フォーカス時に自動ズームされないよう 16px 以上を確保 */
+.chat-input {
+  font-size: 16px;
+}
+
+/* タッチ端末向け：選択肢ボタン内の読み上げミニボタン */
+.choice-btn.has-touch-speak {
+  position: relative;
+  padding-right: 78px;
+}
+
+.choice-speak-badge {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: var(--soft);
+  border: 1.5px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.choice-speak-badge:active {
+  background: #d5ece1;
+}
+
+/* バーチャル移動スティック（ファブレット・タブレット用） */
+.touch-joystick {
+  position: absolute;
+  left: 16px;
+  bottom: 76px;
+  z-index: 15;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+body.pad-visible .touch-joystick {
+  display: flex;
+}
+
+body.pad-hidden .touch-joystick {
+  display: none !important;
+}
+
+.joystick-base {
+  position: relative;
+  width: 116px;
+  height: 116px;
+  border-radius: 50%;
+  background: rgba(255, 253, 247, 0.56);
+  border: 3px solid rgba(59, 156, 121, 0.52);
+  backdrop-filter: blur(4px);
+  box-shadow: 0 8px 22px rgba(28, 52, 46, 0.22), inset 0 0 18px rgba(255, 255, 255, 0.5);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.touch-joystick.active .joystick-base {
+  background: rgba(255, 253, 247, 0.76);
+  border-color: var(--primary);
+}
+
+.touch-joystick.sneak-zone .joystick-base {
+  border-color: #4fa856;
+  box-shadow: 0 0 0 5px rgba(79, 168, 86, 0.25), 0 8px 22px rgba(28, 52, 46, 0.2);
+}
+
+.joy-arrow {
+  position: absolute;
+  font-size: 0.68rem;
+  color: rgba(44, 110, 88, 0.55);
+  pointer-events: none;
+  line-height: 1;
+}
+.joy-up { top: 8px; left: 50%; transform: translateX(-50%); }
+.joy-down { bottom: 8px; left: 50%; transform: translateX(-50%); }
+.joy-left { left: 9px; top: 50%; transform: translateY(-50%); }
+.joy-right { right: 9px; top: 50%; transform: translateY(-50%); }
+
+.joystick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 50px;
+  height: 50px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: linear-gradient(180deg, #ffffff 0%, #e7f6ef 100%);
+  border: 3px solid var(--primary);
+  box-shadow: 0 4px 10px rgba(32, 62, 52, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+  pointer-events: none;
+}
+
+.touch-joystick.sneak-zone .joystick-knob {
+  border-color: #4fa856;
+  background: linear-gradient(180deg, #f3fff4 0%, #d4f4d8 100%);
+}
+
+.joystick-hint {
+  background: rgba(255, 253, 247, 0.85);
+  border: 1px solid rgba(200, 220, 212, 0.9);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--ink);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* 3Dコントロールコンテナのポインタ貫通（キャンバスタップを邪魔しない） */
+.world3d-controls {
+  pointer-events: none;
+  z-index: 14;
+}
+
+.world3d-controls > * {
+  pointer-events: auto;
+}
+
+/* タブレット・ファブレット全体レイアウト（幅 1024px 以下、またはタッチ端末） */
+@media (max-width: 1024px), (pointer: coarse) {
+  body {
+    min-height: 100dvh;
+  }
+
+  .app-shell {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+
+  .top-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 18px;
+    margin-bottom: 8px;
+  }
+
+  .brand-icon {
+    font-size: 1.55rem;
+  }
+
+  .brand-title {
+    font-size: 1.05rem;
+  }
+
+  .brand-sub {
+    display: none;
+  }
+
+  .menu-toggle-btn {
+    display: inline-flex;
+    min-height: 38px;
+    padding: 6px 12px;
+  }
+
+  .status-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 6px;
+    padding-bottom: 2px;
+  }
+
+  .status-pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pill {
+    flex-shrink: 0;
+    padding: 6px 10px;
+    font-size: 0.8rem;
+    min-height: 34px;
+  }
+
+  .top-actions {
+    display: none;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding-top: 6px;
+    border-top: 1.5px dashed var(--border);
+  }
+
+  .top-bar.menu-open .top-actions {
+    display: grid;
+  }
+
+  .top-actions .btn {
+    min-height: 44px;
+    padding: 8px 10px;
+    font-size: 0.82rem;
+    white-space: nowrap;
+  }
+
+  .main-stage {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .island-card-3d {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 8px;
+    border-radius: 20px;
+    min-height: 0;
+  }
+
+  .world3d-stage {
+    flex: 1;
+    height: auto;
+    min-height: 350px;
+    border-radius: 16px;
+  }
+
+  .island-hud-bottom {
+    margin-top: 8px;
+    gap: 6px;
+  }
+
+  .guide-bubble {
+    padding: 8px 12px;
+    font-size: 0.84rem;
+    line-height: 1.4;
+    border-radius: 13px;
+  }
+
+  /* モーダルをタッチ操作しやすく拡大・スクロール最適化 */
+  .modal-backdrop {
+    padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+
+  .modal-card {
+    max-height: 92dvh;
+    padding: 16px;
+    border-radius: 22px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .btn-icon {
+    width: 44px;
+    height: 44px;
+    font-size: 1.15rem;
+    flex-shrink: 0;
+  }
+
+  .choice-btn {
+    min-height: 52px;
+    padding: 12px 14px;
+  }
+
+  .age-card {
+    min-height: 88px;
+    padding: 12px 10px;
+  }
+}
+
+/* ファブレット縦持ち＆タブレット縦持ち（幅 900px 以下）：パッド・アクション・道具バーを重ならず3層配置 */
+@media (max-width: 900px) {
+  .hud-top-left-stack {
+    top: 8px;
+    left: 8px;
+    max-width: 56%;
+    gap: 4px;
+  }
+
+  .hud-overlay-top-left-card {
+    font-size: 0.7rem;
+    padding: 4px 8px;
+  }
+
+  .hud-mission-pill {
+    font-size: 0.74rem;
+    padding: 5px 9px;
+  }
+
+  .hud-overlay-top-right {
+    top: 8px;
+    right: 8px;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
+  }
+
+  .hud-overlay-top-right .btn-sm {
+    min-height: 36px;
+    padding: 5px 10px;
+    font-size: 0.78rem;
+  }
+
+  .fight-hud,
+  .bug-hud {
+    top: 68px;
+    width: min(360px, 90%);
+    padding: 9px 12px;
+  }
+
+  /* 左下：バーチャル移動スティック（道具バーのすぐ上） */
+  .touch-joystick {
+    left: 12px;
+    bottom: 66px;
+  }
+
+  .joystick-base {
+    width: 112px;
+    height: 112px;
+  }
+
+  /* 下端：道具切替バーを中央にピタッと1行配置 */
+  .world3d-controls {
+    inset: 0;
+    display: block;
+  }
+
+  .tool-switcher {
+    position: absolute;
+    left: 50%;
+    bottom: 10px;
+    transform: translateX(-50%);
+    max-width: calc(100% - 16px);
+    padding: 4px;
+    gap: 4px;
+    border-radius: 14px;
+  }
+
+  .tool-btn {
+    min-height: 40px;
+    padding: 6px 10px;
+    font-size: 0.8rem;
+    white-space: nowrap;
+  }
+
+  /* 右下：サブアクション＋大きいメインボタン（道具バーのすぐ上） */
+  .action-buttons-3d {
+    position: absolute;
+    right: 12px;
+    bottom: 66px;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 7px;
+  }
+
+  .sub-action-row {
+    gap: 6px;
+  }
+
+  .sub-action-row .btn {
+    min-height: 40px;
+    padding: 6px 10px;
+    font-size: 0.8rem;
+  }
+
+  #btn-primary-action {
+    min-height: 54px;
+    min-width: 158px;
+    padding: 12px 16px;
+    font-size: 0.96rem;
+    border-radius: 18px;
+  }
+}
+
+/* コンパクトなファブレット縦持ち（幅 540px 以下） */
+@media (max-width: 540px) {
+  .top-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hud-overlay-top-left-card {
+    display: none;
+  }
+
+  .hud-top-left-stack {
+    max-width: 58%;
+  }
+
+  .joystick-base {
+    width: 104px;
+    height: 104px;
+  }
+
+  .joystick-knob {
+    width: 44px;
+    height: 44px;
+    font-size: 1.1rem;
+  }
+
+  .joystick-hint {
+    font-size: 0.62rem;
+    padding: 1px 6px;
+  }
+
+  #btn-primary-action {
+    min-width: 144px;
+    padding: 11px 13px;
+    font-size: 0.9rem;
+  }
+
+  .tool-btn {
+    padding: 6px 8px;
+    font-size: 0.76rem;
+  }
+
+  .owl-chat-log {
+    height: 220px;
+  }
+}
+
+/* ファブレット・スマホ横持ち（高さが低い横長画面）：1画面フルスクリーン感で超快適！ */
+@media (orientation: landscape) and (max-height: 540px) {
+  .app-shell {
+    padding: max(4px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+
+  .top-bar {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    padding: 4px 10px;
+    margin-bottom: 5px;
+    gap: 8px;
+  }
+
+  .top-bar-head {
+    flex-shrink: 0;
+  }
+
+  .brand-title {
+    font-size: 0.92rem;
+  }
+
+  .status-pills {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .top-bar.menu-open {
+    flex-wrap: wrap;
+  }
+
+  .top-bar.menu-open .top-actions {
+    width: 100%;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .island-card-3d {
+    padding: 5px;
+  }
+
+  .world3d-stage {
+    min-height: 230px;
+  }
+
+  .hud-overlay-top-left-card {
+    display: none;
+  }
+
+  .hud-overlay-top-right {
+    flex-direction: row;
+    top: 6px;
+    right: 8px;
+  }
+
+  .world3d-controls {
+    inset: 0;
+    display: block;
+  }
+
+  .touch-joystick {
+    left: 12px;
+    bottom: 10px;
+  }
+
+  .joystick-base {
+    width: 96px;
+    height: 96px;
+  }
+
+  .joystick-knob {
+    width: 42px;
+    height: 42px;
+    font-size: 1.05rem;
+  }
+
+  .joystick-hint {
+    display: none;
+  }
+
+  .tool-switcher {
+    position: absolute;
+    left: 50%;
+    bottom: 10px;
+    transform: translateX(-50%);
+    padding: 4px;
+    gap: 4px;
+  }
+
+  .tool-btn {
+    min-height: 38px;
+    padding: 5px 9px;
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+
+  .action-buttons-3d {
+    position: absolute;
+    right: 12px;
+    bottom: 10px;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
+  }
+
+  #btn-primary-action {
+    min-height: 46px;
+    padding: 9px 14px;
+    font-size: 0.88rem;
+  }
+
+  .island-hud-bottom {
+    margin-top: 5px;
+  }
+
+  .guide-bubble {
+    padding: 5px 10px;
+    font-size: 0.78rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
