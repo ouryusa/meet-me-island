@@ -14,12 +14,12 @@
       const age = MMI.CONFIG.AGE_GROUPS[state.ageGroup] || MMI.CONFIG.AGE_GROUPS.elementary;
 
       const counts = {
-        challenge: (s.fishAttempts + s.bugAttempts) + (s.rareFishCaught + s.rareBugCaught) * 2 + (s.earlyAbandons || 0) * 2 + (s.fishEscapes + s.bugEscapes),
-        careful: s.sneakCatches * 3 + (s.patientCatches || 0) * 3 + (s.longestWaitSec >= 5 ? 3 : 0) + Math.max(0, (s.fishSuccess - s.fishEarlyPulls) * 2),
-        together: s.shareCount * 3 + (state.chatHistory || []).filter((m) => m.role === 'player').length * 2,
+        challenge: (s.fishAttempts + s.bugAttempts) + (s.rareFishCaught + s.rareBugCaught) * 2 + (s.treasuresFound || 0) * 3 + (s.fishEscapes + s.bugEscapes),
+        careful: s.sneakCatches * 3 + (s.patientCatches || 0) * 3 + (s.longestWaitSec >= 5 ? 3 : 0) + (s.flowersGrown || 0) * 2 + ((state.savings || 0) > 0 ? 3 : 0),
+        together: s.shareCount * 3 + Object.keys(state.residentEventsDone || {}).length * 3 + Object.keys(state.dramasDone || {}).length * 3 + (state.chatHistory || []).filter((m) => m.role === 'player').length * 2,
         solo: Math.max(1, s.fishSuccess + s.bugSuccess - s.shareCount),
-        create: (state.unlocks || []).length * 3 + s.sellCount,
-        explore: Object.keys(state.caughtFishMap || {}).length * 2 + Object.keys(state.caughtBugMap || {}).length * 2
+        create: (state.unlocks || []).length * 3 + (s.flowersGrown || 0) * 3 + (s.shopActions || 0) * 2 + s.sellCount,
+        explore: Object.keys(state.caughtFishMap || {}).length * 2 + Object.keys(state.caughtBugMap || {}).length * 2 + (s.treasuresFound || 0) * 3
       };
 
       const evidenceItems = [];
@@ -51,6 +51,29 @@
             : `・おすそわけや森に返す選択を ${s.shareCount}回えらんだ`
         );
       }
+      if ((s.treasuresFound || 0) > 0) {
+        evidenceItems.push(
+          isPreschool
+            ? `・たからさがし：${s.treasuresFound}こ みつけたよ`
+            : `・たからさがし：島の宝ものを ${s.treasuresFound}個発見した`
+        );
+      }
+      if ((s.flowersGrown || 0) > 0) {
+        evidenceItems.push(
+          isPreschool
+            ? `・おはなそだて：${s.flowersGrown}こ さかせたよ`
+            : `・花づくり：花壇で ${s.flowersGrown}輪咲かせた`
+        );
+      }
+      const dramasDone = state.dramasDone || {};
+      Object.keys(dramasDone).forEach((did) => {
+        const d = dramasDone[did];
+        evidenceItems.push(
+          isPreschool
+            ? `・しまの そうだん：「${d.choiceLabel}」`
+            : `・${d.skill}：「${d.choiceLabel}」`
+        );
+      });
       const resDone = state.residentEventsDone || {};
       Object.keys(resDone).forEach((rid) => {
         const ev = resDone[rid];
@@ -162,21 +185,39 @@
         </div>
       `).join('');
 
+      const av = state.avatar || {};
+      const opts = MMI.CONFIG.AVATAR_OPTIONS || {};
+      const pickHex = (list, id, fb) => {
+        const f = (list || []).find((x) => x.id === id);
+        return f ? f.hex : fb;
+      };
+      const playerPortrait = MMI.Portraits
+        ? MMI.Portraits.render('player', {
+            size: 74,
+            avatar: {
+              hairHex: pickHex(opts.hairColors, av.hairId, '#5a3d2b'),
+              shirtHex: pickHex(opts.shirtColors, av.shirtId, '#3b9c79'),
+              hatHex: pickHex(opts.hatColors, av.hatColorId, '#f27f5c'),
+              hatStyle: av.hatStyle || 'cap'
+            }
+          })
+        : `<div class="typecard-badge">${profile.archetype.badge}</div>`;
+
       container.innerHTML = `
         <div class="typecard-wrap">
           <div class="typecard-progress">
             <span class="type-progress-pill ${fishKinds > 0 ? 'done' : ''}">🎣 ${isPreschool ? 'さかな' : '魚'} ${fishKinds}/${MMI.CONFIG.FISH_POOL.length}</span>
             <span class="type-progress-pill ${bugKinds > 0 ? 'done' : ''}">🦋 ${isPreschool ? 'むし' : '虫'} ${bugKinds}/${MMI.CONFIG.BUG_POOL.length}</span>
-            <span class="type-progress-pill ${(state.unlocks || []).length > 0 ? 'done' : ''}">🔨 ${isPreschool ? 'ふやした数' : '解放'} ${(state.unlocks || []).length}/${MMI.CONFIG.UNLOCKS.length}</span>
+            <span class="type-progress-pill ${(state.zukanPages || []).length > 0 ? 'done' : ''}">🏝️ 島の成長 ${(state.zukanPages || []).length}/5</span>
             <button type="button" class="btn btn-soft btn-sm" id="btn-speak-typecard">🗣️ ${isPreschool ? 'こえで きく' : '声で読み上げる'}</button>
           </div>
 
           <div class="typecard-sheet">
             <div class="typecard-top">
-              <div class="typecard-badge">${profile.archetype.badge}</div>
+              <div class="portrait-frame">${playerPortrait}</div>
               <div>
                 <span class="typecard-sub">${isPreschool ? `いまの あそびから みえたよ（${age.label}）` : `ゲームの遊び方から見えたタイプ（${age.label}）`}</span>
-                <h3 class="typecard-name">${profile.displayName}</h3>
+                <h3 class="typecard-name">${profile.archetype.badge} ${profile.displayName}</h3>
                 <p class="typecard-tagline">${profile.displayTagline}</p>
               </div>
             </div>

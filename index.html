@@ -44,6 +44,8 @@
         <button type="button" class="btn btn-accent" id="btn-open-unlocks"><span id="lbl-unlocks">🔨 できることを ふやす</span> <span class="badge badge-dark" id="badge-unlocks">0/5</span></button>
         <button type="button" class="btn btn-soft" id="btn-open-zukan"><span id="lbl-zukan">📖 ずかん</span> <span class="badge" id="badge-zukan">0</span></button>
         <button type="button" class="btn btn-soft" id="btn-open-typecard">🃏 じぶんカード</button>
+        <button type="button" class="btn btn-soft" id="btn-open-avatar">👗 きせかえ</button>
+        <button type="button" class="btn btn-soft" id="btn-open-parent-report">👨‍👩‍👧 ほごしゃ向け</button>
         <button type="button" class="btn btn-soft" id="btn-toggle-voice" title="声の読み上げオン/オフ">🗣️ 声ON</button>
         <button type="button" class="btn btn-soft" id="btn-toggle-sound" title="効果音のオン/オフ">🔊</button>
         <button type="button" class="btn btn-soft" id="btn-open-settings">⚙️ せってい</button>
@@ -67,10 +69,13 @@
             </div>
           </div>
 
-          <!-- 右上：ホー博士・住人・きろく -->
+          <!-- 右上：島のあそび・住人・ホー博士・きろく -->
           <div class="hud-overlay-top-right">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-open-residents">👥 じゅうにん <span class="badge badge-dark" id="badge-residents">0/3</span></button>
-            <button type="button" class="btn btn-accent btn-sm" id="btn-talk-owl">🦉 ホー博士（AI）</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-open-residents">👥 じゅうにん <span class="badge badge-dark" id="badge-residents">0/5</span></button>
+            <button type="button" class="btn btn-soft btn-sm" id="btn-open-shop">🏪 おみせ</button>
+            <button type="button" class="btn btn-soft btn-sm" id="btn-open-garden">🌱 はなだん</button>
+            <button type="button" class="btn btn-soft btn-sm" id="btn-open-drama">💬 そうだん <span class="badge" id="badge-dramas">0/4</span></button>
+            <button type="button" class="btn btn-accent btn-sm" id="btn-talk-owl">🦉 ホー博士</button>
             <button type="button" class="btn btn-soft btn-sm" id="btn-open-logs">📝 きろく</button>
           </div>
 
@@ -133,11 +138,11 @@
     <div class="modal-backdrop" id="modal-welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
       <div class="modal-card modal-welcome">
         <div class="welcome-hero">
-          <div class="welcome-owl-badge">🏝️🦉</div>
+          <div class="welcome-cast-row" id="welcome-cast-row" aria-hidden="true"></div>
           <h2 id="welcome-title">Meet Me Island 3D へようこそ！</h2>
           <p class="welcome-lead">
-            3Dの島を歩いて、手応えバツグンの「釣り」と「虫取り」を楽しもう！<br />
-            遊ぶほど新しい道具や橋が増えて、AIのホー博士があなたの強みを見つけてくれるよ。
+            釣り・虫取り・たからさがし・おみせ・花づくり・住人との相談まで楽しめる3Dの島。<br />
+            遊ぶほど自分の強みが見つかり、灯台や花畑が建って島がどんどん育っていきます。
           </p>
         </div>
 
@@ -214,7 +219,7 @@
       <div class="modal-card modal-wide modal-owl">
         <div class="modal-header">
           <div class="owl-header-title">
-            <span class="owl-avatar-sm">🦉</span>
+            <span class="owl-avatar-sm" id="owl-portrait-slot">🦉</span>
             <div>
               <h2 id="owl-title">ホー博士の木のおうち（Gemini AI）</h2>
               <p class="owl-subtitle" id="owl-mode-label">お試しモード（APIキーなしでもお話しできます）</p>
@@ -276,6 +281,61 @@
           <button type="button" class="btn-icon" id="btn-close-logs" aria-label="閉じる">✕</button>
         </div>
         <div id="logs-body" class="logs-body"></div>
+      </div>
+    </div>
+
+    <!-- にじいろマーケット（おみせ＆お金体験）モーダル -->
+    <div class="modal-backdrop hidden" id="modal-shop" role="dialog" aria-modal="true" aria-labelledby="shop-title">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <h2 id="shop-title">🏪 にじいろマーケット（おみせ＆お金体験）</h2>
+          <button type="button" class="btn-icon" id="btn-close-shop" aria-label="閉じる">✕</button>
+        </div>
+        <div id="shop-body"></div>
+      </div>
+    </div>
+
+    <!-- 島の花壇モーダル -->
+    <div class="modal-backdrop hidden" id="modal-garden" role="dialog" aria-modal="true" aria-labelledby="garden-title">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <h2 id="garden-title">🌱 島の花壇（花づくり）</h2>
+          <button type="button" class="btn-icon" id="btn-close-garden" aria-label="閉じる">✕</button>
+        </div>
+        <div id="garden-body"></div>
+      </div>
+    </div>
+
+    <!-- 島の相談ドラマ（ライフスキル体験）モーダル -->
+    <div class="modal-backdrop hidden" id="modal-drama" role="dialog" aria-modal="true" aria-labelledby="drama-title">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <h2 id="drama-title">💬 島の相談ドラマ（ライフスキル体験）</h2>
+          <button type="button" class="btn-icon" id="btn-close-drama" aria-label="閉じる">✕</button>
+        </div>
+        <div id="drama-body"></div>
+      </div>
+    </div>
+
+    <!-- アバター着せ替えモーダル -->
+    <div class="modal-backdrop hidden" id="modal-avatar" role="dialog" aria-modal="true" aria-labelledby="avatar-title">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <h2 id="avatar-title">👗 主人公のきせかえ</h2>
+          <button type="button" class="btn-icon" id="btn-close-avatar" aria-label="閉じる">✕</button>
+        </div>
+        <div id="avatar-body"></div>
+      </div>
+    </div>
+
+    <!-- 保護者・先生向け成長レポートモーダル -->
+    <div class="modal-backdrop hidden" id="modal-parent-report" role="dialog" aria-modal="true" aria-labelledby="parent-report-title">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <h2 id="parent-report-title">👨‍👩‍👧 保護者・先生向け 成長レポート</h2>
+          <button type="button" class="btn-icon" id="btn-close-parent-report" aria-label="閉じる">✕</button>
+        </div>
+        <div id="parent-report-body"></div>
       </div>
     </div>
 
@@ -355,9 +415,11 @@
   <script defer src="js/sfx.js"></script>
   <script defer src="js/voice.js"></script>
   <script defer src="js/safety.js"></script>
+  <script defer src="js/portraits.js"></script>
   <script defer src="js/gemini.js"></script>
   <script defer src="js/study.js"></script>
   <script defer src="js/residents.js"></script>
+  <script defer src="js/activities.js"></script>
   <script defer src="js/typecard.js"></script>
   <script defer src="js/zukan.js"></script>
   <script defer src="js/world3d.js"></script>

@@ -4,11 +4,11 @@
   const MMI = (global.MMI = global.MMI || {});
 
   /**
-   * あつ森風 3Dの島ワールド＆リアルタイム釣り・虫取りエンジン（Three.js）
-   * - まるっこく温かみのある3D地形・波打つ海・木々・ホー博士のおうち・道具台
-   * - 段階的アンロックで「ひがしの橋→ひみつの岬」「きたの大樹」が3Dで出現して歩けるように！
-   * - 釣り：魚影→ウキ投げ→フェイクつつき→ドボン！→糸テンション付きファイト勝負
-   * - 虫取り：3Dの虫に「そーっと歩き」で近づき、警戒される前にちょうどいい間合いで網を振る！
+   * Meet Me Island 3D 本格版ワールドエンジン（Three.js）
+   * - 精密な3Dキャラクター（主人公アバター着せ替え対応・ホー博士・5人の動物住人）
+   * - 島のランドマーク成長（強み発見で花畑・灯台・噴水広場・展望台・お祭り広場が3D出現）
+   * - にじいろマーケット（おみせ）・3D花壇（種まき→成長→開花）・たからさがしスポット
+   * - 海岸の波打ち際・ヤシの木・ランタン・夜の星空と月・リアル釣り＆虫取り
    */
 
   function randRange(min, max) {
@@ -48,15 +48,26 @@
     // 3Dオブジェクト参照
     playerGroup: null,
     playerRig: null,
+    playerAvatarGroup: null,
     toolMeshes: {},
     waterMesh: null,
     waterBaseY: null,
+    foamRing: null,
     cloudGroups: [],
+    lanternGlows: [],
+    windowGlows: [],
+    starGroup: null,
+    moonMesh: null,
     bridgeGroup: null,
     brokenBridgeGroup: null,
     capeGroup: null,
     groveGroup: null,
     groveBlockGroup: null,
+    landmarkGroups: {},
+    lighthouseBeam: null,
+    fountainWater: null,
+    gardenPlotMeshes: [],
+    treasureSpots: [],
     destRing: null,
     bobberGroup: null,
     fishLine: null,
@@ -79,14 +90,12 @@
     stepPhase: 0,
     stepSoundCooldown: 0,
     netSwingTimer: 0,
-    nearbyInteract: null, // { type: 'owl' | 'workbench' | 'fish' | 'bug', label, target? }
+    nearbyInteract: null,
 
-    // 釣り状態マシン（魚影なし・どこにいるかわからない本物の待ち釣り！）
-    // idle -> waiting -> nibbling -> biting -> fighting
     baitActiveOnWater: false,
     fishing: {
       phase: 'idle',
-      targetFish: null, // { spec, area }
+      targetFish: null,
       bobberPos: { x: 0, z: 0 },
       timer: 0,
       waitedSec: 0,
@@ -111,8 +120,11 @@
       this.cleanup();
       this.buildScene();
       this.buildIslandGeometry();
+      this.buildLandmarks();
+      this.buildGardenPlots();
       this.buildPlayer();
       this.buildBobberAndLine();
+      this.spawnTreasureSpots();
       this.syncUnlocksAndTheme();
       this.spawnInitialWildlife();
       this.bindInputs();
@@ -137,6 +149,11 @@
       this.residentMeshes = [];
       this.cloudGroups = [];
       this.splashParticles = [];
+      this.lanternGlows = [];
+      this.windowGlows = [];
+      this.landmarkGroups = {};
+      this.gardenPlotMeshes = [];
+      this.treasureSpots = [];
     },
 
     buildScene() {
@@ -144,10 +161,10 @@
       const h = this.container.clientHeight || 540;
 
       this.scene = new THREE.Scene();
-      this.scene.background = new THREE.Color(0x8ad8ff);
-      this.scene.fog = new THREE.Fog(0xd6f3ff, 44, 110);
+      this.scene.background = new THREE.Color(0x88d4ff);
+      this.scene.fog = new THREE.Fog(0xd8f3ff, 48, 120);
 
-      this.camera = new THREE.PerspectiveCamera(42, w / h, 0.5, 180);
+      this.camera = new THREE.PerspectiveCamera(42, w / h, 0.5, 200);
       this.camera.position.set(0, 17, 25);
 
       this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -160,19 +177,18 @@
       this.container.innerHTML = '';
       this.container.appendChild(this.renderer.domElement);
 
-      // やわらかい太陽光＋環境光（あつ森風の明るい立体感）
-      const hemi = new THREE.HemisphereLight(0xfffdf5, 0x6db878, 0.85);
+      const hemi = new THREE.HemisphereLight(0xfffdf5, 0x6cb87a, 0.9);
       this.scene.add(hemi);
       this.hemiLight = hemi;
 
-      const sun = new THREE.DirectionalLight(0xfff5d6, 0.95);
-      sun.position.set(22, 34, 20);
+      const sun = new THREE.DirectionalLight(0xfff5d6, 1.0);
+      sun.position.set(22, 36, 20);
       sun.castShadow = true;
       sun.shadow.mapSize.width = 1024;
       sun.shadow.mapSize.height = 1024;
       sun.shadow.camera.near = 5;
-      sun.shadow.camera.far = 95;
-      const d = 34;
+      sun.shadow.camera.far = 105;
+      const d = 38;
       sun.shadow.camera.left = -d;
       sun.shadow.camera.right = d;
       sun.shadow.camera.top = d;
@@ -181,26 +197,45 @@
       this.scene.add(sun);
       this.sunLight = sun;
 
-      // 夜のホタル（夜だけ光ってふわり舞う！）
+      // 夜のホタル
       this.fireflyGroup = new THREE.Group();
       const ffMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-      for (let i = 0; i < 16; i++) {
+      for (let i = 0; i < 18; i++) {
         const dot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), ffMat);
-        dot.position.set(randRange(-11, 11), randRange(1.2, 3.6), randRange(-11, 11));
+        dot.position.set(randRange(-12, 12), randRange(1.2, 3.8), randRange(-12, 12));
         dot.userData = { baseY: dot.position.y, phase: Math.random() * 10 };
         this.fireflyGroup.add(dot);
       }
       this.fireflyGroup.visible = false;
       this.scene.add(this.fireflyGroup);
+
+      // 夜の星空＆月
+      this.starGroup = new THREE.Group();
+      const starMat = new THREE.MeshBasicMaterial({ color: 0xfff8d6 });
+      for (let i = 0; i < 42; i++) {
+        const s = new THREE.Mesh(new THREE.SphereGeometry(randRange(0.12, 0.24), 5, 5), starMat);
+        const ang = Math.random() * Math.PI * 2;
+        const rad = randRange(36, 68);
+        s.position.set(Math.cos(ang) * rad, randRange(20, 38), Math.sin(ang) * rad - 18);
+        this.starGroup.add(s);
+      }
+      this.moonMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(2.6, 16, 14),
+        new THREE.MeshBasicMaterial({ color: 0xfff4bd })
+      );
+      this.moonMesh.position.set(-24, 28, -48);
+      this.starGroup.add(this.moonMesh);
+      this.starGroup.visible = false;
+      this.scene.add(this.starGroup);
     },
 
     buildIslandGeometry() {
-      // 1. 広がる青い海（頂点がゆらゆら波打つ）
-      const waterGeo = new THREE.PlaneGeometry(160, 160, 32, 32);
+      // 1. 広がる青い海
+      const waterGeo = new THREE.PlaneGeometry(180, 180, 36, 36);
       waterGeo.rotateX(-Math.PI / 2);
       const waterMat = new THREE.MeshStandardMaterial({
-        color: 0x35b8de,
-        roughness: 0.25,
+        color: 0x34b7dc,
+        roughness: 0.22,
         metalness: 0.08,
         flatShading: true
       });
@@ -215,99 +250,135 @@
         this.waterBaseY[i] = posAttr.getY(i);
       }
 
-      // 2. 本島の砂浜（丸い島）
-      const sandMat = new THREE.MeshStandardMaterial({ color: 0xfbe3a1, roughness: 0.92 });
-      const mainSand = new THREE.Mesh(new THREE.CylinderGeometry(15.6, 17.2, 1.0, 40), sandMat);
+      // 海岸の白い波打ち際リング
+      const foamGeo = new THREE.RingGeometry(16.0, 17.6, 48);
+      foamGeo.rotateX(-Math.PI / 2);
+      this.foamRing = new THREE.Mesh(
+        foamGeo,
+        new THREE.MeshBasicMaterial({ color: 0xe6fbff, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+      );
+      this.foamRing.position.y = -0.34;
+      this.scene.add(this.foamRing);
+
+      // 2. 本島の砂浜（柔らかな2段海岸）
+      const sandMat = new THREE.MeshStandardMaterial({ color: 0xfce4a6, roughness: 0.92 });
+      const mainSand = new THREE.Mesh(new THREE.CylinderGeometry(15.8, 17.5, 1.0, 44), sandMat);
       mainSand.position.set(0, -0.45, 0);
       mainSand.receiveShadow = true;
       this.scene.add(mainSand);
 
-      // 3. 本島の緑の草地（少し盛り上がったあつ森風の丸い丘）
-      const grassMat = new THREE.MeshStandardMaterial({ color: 0x7fd463, roughness: 0.88 });
-      const mainGrass = new THREE.Mesh(new THREE.CylinderGeometry(12.8, 13.8, 0.65, 36), grassMat);
+      // 砂浜の貝殻＆ヒトデ
+      const shellColors = [0xffc2d1, 0xfff5e4, 0xffa67a, 0xc3e8ff];
+      for (let i = 0; i < 14; i++) {
+        const ang = (i / 14) * Math.PI * 2 + 0.2;
+        const rad = randRange(13.6, 15.0);
+        const sx = Math.cos(ang) * rad;
+        const sz = Math.sin(ang) * rad;
+        if (Math.abs(sx) < 2.2 && sz > 12) continue;
+        const shell = new THREE.Mesh(
+          new THREE.ConeGeometry(0.18, 0.22, 6),
+          new THREE.MeshStandardMaterial({ color: shellColors[i % shellColors.length], roughness: 0.6 })
+        );
+        shell.position.set(sx, 0.12, sz);
+        shell.rotation.set(0.4, ang, 0.3);
+        this.scene.add(shell);
+      }
+
+      // 3. 本島の緑の草地（やわらかい立体縁取り＋中央広場）
+      const grassMat = new THREE.MeshStandardMaterial({ color: 0x7fd264, roughness: 0.88 });
+      const grassRim = new THREE.Mesh(new THREE.CylinderGeometry(13.2, 14.0, 0.35, 40), new THREE.MeshStandardMaterial({ color: 0x6ec154, roughness: 0.9 }));
+      grassRim.position.set(0, -0.02, 0);
+      grassRim.receiveShadow = true;
+      this.scene.add(grassRim);
+
+      const mainGrass = new THREE.Mesh(new THREE.CylinderGeometry(12.8, 13.4, 0.65, 40), grassMat);
       mainGrass.position.set(0, 0.1, 0);
       mainGrass.receiveShadow = true;
       this.scene.add(mainGrass);
 
-      // 小道（砂利タイル風の丸プレート）
-      const pathMat = new THREE.MeshStandardMaterial({ color: 0xf1d69c, roughness: 0.95 });
+      // 石畳の小道（ぬくもりのある敷石風）
+      const pathMat = new THREE.MeshStandardMaterial({ color: 0xf0d9a8, roughness: 0.94 });
+      const stoneAccentMat = new THREE.MeshStandardMaterial({ color: 0xe3c78e, roughness: 0.92 });
       const pathPoints = [
-        [0, 1.5, 2.2], [0, 4.5, 1.7], [0, 7.6, 1.6], [0, 10.6, 1.6], [0, 13.0, 1.5],
-        [-3.2, 1.5, 1.4], [-6.0, 2.0, 1.4], [3.5, 1.5, 1.4], [7.0, 1.8, 1.4], [10.4, 2.0, 1.4],
-        [0, -1.2, 1.8], [0, -7.8, 1.3], [0, -10.5, 1.3]
+        [0, 1.5, 2.4], [0, 4.5, 1.75], [0, 7.6, 1.65], [0, 10.6, 1.6], [0, 13.0, 1.5],
+        [-3.2, 1.5, 1.45], [-6.2, 1.8, 1.45], [-7.4, -1.2, 1.5], [-5.2, 4.8, 1.35],
+        [3.5, 1.5, 1.45], [7.0, 1.8, 1.45], [10.4, 2.0, 1.4],
+        [0, -1.2, 1.8], [0, -7.8, 1.35], [0, -10.5, 1.35]
       ];
-      pathPoints.forEach(([px, pz, r]) => {
-        const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r + 0.1, 0.08, 16), pathMat);
+      pathPoints.forEach(([px, pz, r], idx) => {
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r + 0.08, 0.09, 18), idx % 2 === 0 ? pathMat : stoneAccentMat);
         disc.position.set(px, 0.43, pz);
         disc.receiveShadow = true;
         this.scene.add(disc);
       });
 
-      // 4. 南の木のさんばし（釣りスポット！）
-      const woodMat = new THREE.MeshStandardMaterial({ color: 0xb97a45, roughness: 0.85 });
-      const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x85522a, roughness: 0.9 });
-      const pierGroup = new THREE.Group();
-      for (let i = 0; i < 6; i++) {
-        const plank = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.24, 0.95), i % 2 === 0 ? woodMat : new THREE.MeshStandardMaterial({ color: 0xc58650, roughness: 0.85 }));
-        plank.position.set(0, 0.35, 13.8 + i * 1.05);
-        plank.castShadow = true;
-        plank.receiveShadow = true;
-        pierGroup.add(plank);
-      }
-      [[-1.4, 15.0], [1.4, 15.0], [-1.4, 18.8], [1.4, 18.8]].forEach(([px, pz]) => {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 1.8, 10), darkWoodMat);
-        post.position.set(px, -0.2, pz);
-        post.castShadow = true;
-        pierGroup.add(post);
-      });
-      this.scene.add(pierGroup);
+      // 4. 南の木のさんばし（ランタン＆ロープ杭つき）
+      this.buildPier();
 
-      // 5. ホー博士の木のおうち＆3Dフクロウ
-      this.buildOwlHouse(0, -4.6);
+      // 5. ホー博士の木のおうち＆精密3Dフクロウ
+      this.buildOwlHouse(0, -4.8);
 
-      // 6. 道具・島づくり作業台（できることを増やす場所）
-      this.buildWorkbench(6.6, -2.6);
+      // 5.5 にじいろマーケット（おみせ：西側）
+      this.buildMarketShop(-8.0, -4.6);
 
-      // 6.5 島の3D住人たち（クマのガンタ・ネコのミケ・イヌのハル）
+      // 6. 道具・島づくり作業台（東側）
+      this.buildWorkbench(6.8, -2.8);
+
+      // 6.5 島の3D住人たち（5人）
       this.buildResidents();
 
-      // 7. はじまりの森（西側）のかわいい3D木々（虫がとまる＆ゆらせる木として登録！）
+      // 7. 森の木々（広葉樹＋海辺のヤシの木＋低木）
       const forestTrees = [
-        [-9.2, -4.2], [-6.0, -6.5], [-10.0, 0.5], [-7.2, 4.6],
-        [-9.4, 5.8], [-4.8, 7.6], [9.0, -6.2], [9.4, 6.2]
+        [-10.4, -1.6], [-6.2, -8.4], [-10.6, 2.8], [-9.2, 6.2],
+        [-2.8, 9.6], [9.2, -6.2], [9.6, 6.2], [5.4, -8.6]
       ];
       forestTrees.forEach(([tx, tz]) => {
-        const mesh = this.addCuteTree(tx, tz, 1.0, false);
+        const mesh = this.addCuteTree(tx, tz, randRange(0.95, 1.12), false);
         this.treeSpots.push({ x: tx, z: tz, area: 'any', mesh, shakeTimer: 0, cooldown: 0 });
       });
 
-      // 可愛い小さな花をあちこちに配置
-      const flowerColors = [0xff7eb6, 0xffd447, 0xff8f66, 0x99d6ff, 0xffffff];
-      for (let i = 0; i < 24; i++) {
-        const ang = (i / 24) * Math.PI * 2 + 0.3;
-        const rad = 5.2 + (i % 4) * 1.9;
+      // 海辺のヤシの木
+      this.addPalmTree(-12.2, 7.5);
+      this.addPalmTree(11.8, 7.2);
+
+      // 島の木のベンチ＆ランタン4本＆低木
+      this.addWoodenBench(2.8, 4.2, -0.4);
+      this.addWoodenBench(-3.2, 1.2, 0.35);
+      this.addLantern(2.2, 10.6);
+      this.addLantern(-2.2, 10.6);
+      this.addLantern(-5.0, -3.2);
+      this.addLantern(4.8, -2.0);
+      [[-4.2, -6.4], [4.4, -5.8], [8.8, 0.2], [-8.6, 0.6], [7.2, 8.2], [-7.4, 8.4]].forEach(([bx, bz]) => {
+        this.addBush(bx, bz);
+      });
+
+      // 可愛い花々
+      const flowerColors = [0xff7eb6, 0xffd447, 0xff8f66, 0x99d6ff, 0xffffff, 0xc084fc];
+      for (let i = 0; i < 28; i++) {
+        const ang = (i / 28) * Math.PI * 2 + 0.25;
+        const rad = 5.4 + (i % 4) * 1.85;
         const fx = Math.cos(ang) * rad;
         const fz = Math.sin(ang) * rad;
-        if (Math.hypot(fx, fz + 4.6) < 3.4 || Math.hypot(fx - 6.6, fz + 2.6) < 2.5) continue;
+        if (Math.hypot(fx, fz + 4.8) < 3.6 || Math.hypot(fx - 6.8, fz + 2.8) < 2.6 || Math.hypot(fx + 8.0, fz + 4.6) < 3.0) continue;
         this.addFlower(fx, fz, flowerColors[i % flowerColors.length]);
       }
 
-      // 8. 東の橋（壊れた状態 vs 開通状態）＆「ひみつの岬」（レア釣りエリア）
+      // 8. 東の橋＆ひみつの岬
       this.buildEastBridgeAndCape();
 
-      // 9. 北の坂道（通行止め vs 開通）＆「きらめきの大樹」（レア虫エリア）
+      // 9. 北の坂道＆きらめきの大樹
       this.buildNorthGrove();
 
       // 10. ふわふわ3D雲
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 7; i++) {
         const cg = this.createCloud();
-        cg.position.set(-32 + i * 14, 15 + (i % 3) * 2.5, -24 + (i % 2) * 12);
+        cg.position.set(-36 + i * 13, 15.5 + (i % 3) * 2.5, -26 + (i % 2) * 14);
         this.scene.add(cg);
         this.cloudGroups.push(cg);
       }
 
       // 11. クリック移動先マーカー
-      const ringGeo = new THREE.RingGeometry(0.45, 0.72, 24);
+      const ringGeo = new THREE.RingGeometry(0.42, 0.7, 24);
       ringGeo.rotateX(-Math.PI / 2);
       const ringMat = new THREE.MeshBasicMaterial({ color: 0xffe46b, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
       this.destRing = new THREE.Mesh(ringGeo, ringMat);
@@ -316,44 +387,191 @@
       this.scene.add(this.destRing);
     },
 
+    buildPier() {
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0xb97a45, roughness: 0.85 });
+      const woodMat2 = new THREE.MeshStandardMaterial({ color: 0xc98a52, roughness: 0.85 });
+      const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x7c4c26, roughness: 0.9 });
+      const pierGroup = new THREE.Group();
+      for (let i = 0; i < 6; i++) {
+        const plank = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.24, 0.96), i % 2 === 0 ? woodMat : woodMat2);
+        plank.position.set(0, 0.35, 13.8 + i * 1.05);
+        plank.castShadow = true;
+        plank.receiveShadow = true;
+        pierGroup.add(plank);
+      }
+      [[-1.55, 14.8], [1.55, 14.8], [-1.55, 19.0], [1.55, 19.0]].forEach(([px, pz], idx) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 2.0, 10), darkWoodMat);
+        post.position.set(px, -0.1, pz);
+        post.castShadow = true;
+        pierGroup.add(post);
+        // ロープの巻き
+        const rope = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.04, 6, 12), new THREE.MeshStandardMaterial({ color: 0xe6cf9c }));
+        rope.rotation.x = Math.PI / 2;
+        rope.position.set(px, 0.72, pz);
+        pierGroup.add(rope);
+        // 先端の杭にランタン
+        if (idx === 3) {
+          const glow = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.14, 0.14, 0.28, 8),
+            new THREE.MeshStandardMaterial({ color: 0xfff1b8, emissive: 0xffb733, emissiveIntensity: 0.35 })
+          );
+          glow.position.set(px, 1.08, pz);
+          pierGroup.add(glow);
+          this.lanternGlows.push(glow);
+          const cap = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.16, 8), darkWoodMat);
+          cap.position.set(px, 1.28, pz);
+          pierGroup.add(cap);
+        }
+      });
+      // 釣り用バケツ
+      const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.2, 0.36, 10), new THREE.MeshStandardMaterial({ color: 0x5ca6d6, roughness: 0.6 }));
+      bucket.position.set(-1.15, 0.64, 18.2);
+      bucket.castShadow = true;
+      pierGroup.add(bucket);
+
+      this.scene.add(pierGroup);
+    },
+
+    addWoodenBench(x, z, rotY) {
+      const g = new THREE.Group();
+      const wood = new THREE.MeshStandardMaterial({ color: 0xb97b45, roughness: 0.85 });
+      const dark = new THREE.MeshStandardMaterial({ color: 0x7b4e29, roughness: 0.9 });
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.14, 0.65), wood);
+      seat.position.y = 0.48;
+      seat.castShadow = true;
+      g.add(seat);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.42, 0.12), wood);
+      back.position.set(0, 0.82, -0.26);
+      back.rotation.x = -0.15;
+      back.castShadow = true;
+      g.add(back);
+      [[-0.75, 0], [0.75, 0]].forEach(([lx]) => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.48, 0.54), dark);
+        leg.position.set(lx, 0.24, 0);
+        g.add(leg);
+      });
+      g.position.set(x, 0.42, z);
+      g.rotation.y = rotY || 0;
+      this.scene.add(g);
+    },
+
+    addLantern(x, z) {
+      const g = new THREE.Group();
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.75, 8), new THREE.MeshStandardMaterial({ color: 0x5a4636, roughness: 0.85 }));
+      pole.position.y = 0.88;
+      pole.castShadow = true;
+      g.add(pole);
+      const bulb = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, 0.36, 0.32),
+        new THREE.MeshStandardMaterial({ color: 0xfff5cc, emissive: 0xffb833, emissiveIntensity: 0.3 })
+      );
+      bulb.position.y = 1.85;
+      g.add(bulb);
+      this.lanternGlows.push(bulb);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.24, 4), new THREE.MeshStandardMaterial({ color: 0x433529 }));
+      roof.position.y = 2.15;
+      roof.rotation.y = Math.PI / 4;
+      g.add(roof);
+      g.position.set(x, 0.42, z);
+      this.scene.add(g);
+    },
+
+    addBush(x, z) {
+      const g = new THREE.Group();
+      const mat1 = new THREE.MeshStandardMaterial({ color: 0x4ea850, roughness: 0.85 });
+      const mat2 = new THREE.MeshStandardMaterial({ color: 0x67bf62, roughness: 0.85 });
+      [[0, 0.42, 0, 0.56], [-0.36, 0.34, 0.18, 0.38], [0.36, 0.35, -0.14, 0.4]].forEach(([bx, by, bz, r], i) => {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), i === 0 ? mat1 : mat2);
+        m.position.set(bx, by, bz);
+        m.castShadow = true;
+        g.add(m);
+      });
+      // 小さな実や花
+      const berryMat = new THREE.MeshStandardMaterial({ color: 0xff8fab });
+      [[-0.2, 0.72, 0.32], [0.24, 0.65, 0.35]].forEach(([fx, fy, fz]) => {
+        const b = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), berryMat);
+        b.position.set(fx, fy, fz);
+        g.add(b);
+      });
+      g.position.set(x, 0.42, z);
+      this.scene.add(g);
+    },
+
+    addPalmTree(x, z) {
+      const g = new THREE.Group();
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0xb07c4f, roughness: 0.9 });
+      for (let i = 0; i < 5; i++) {
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.22 - i * 0.018, 0.28 - i * 0.018, 0.75, 8), trunkMat);
+        seg.position.set(i * 0.14, 0.35 + i * 0.66, 0);
+        seg.rotation.z = -0.14;
+        seg.castShadow = true;
+        g.add(seg);
+      }
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x4db55c, roughness: 0.75 });
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.08, 1.75), leafMat);
+        leaf.position.set(0.6 + Math.sin(ang) * 0.75, 3.45, Math.cos(ang) * 0.75);
+        leaf.rotation.y = ang;
+        leaf.rotation.x = 0.38;
+        leaf.castShadow = true;
+        g.add(leaf);
+      }
+      // ヤシの実
+      const cocoMat = new THREE.MeshStandardMaterial({ color: 0x7a4c28 });
+      [[0.45, 3.2, 0.2], [0.75, 3.18, -0.18]].forEach(([cx, cy, cz]) => {
+        const c = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), cocoMat);
+        c.position.set(cx, cy, cz);
+        g.add(c);
+      });
+      g.position.set(x, 0.08, z);
+      this.scene.add(g);
+    },
+
     addCuteTree(x, z, scale, isSakura) {
       const g = new THREE.Group();
       const s = scale || 1.0;
 
       const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.35 * s, 0.5 * s, 2.2 * s, 10),
-        new THREE.MeshStandardMaterial({ color: 0x9b6238, roughness: 0.9 })
+        new THREE.CylinderGeometry(0.32 * s, 0.48 * s, 2.2 * s, 10),
+        new THREE.MeshStandardMaterial({ color: 0x935d36, roughness: 0.9 })
       );
       trunk.position.y = 1.1 * s;
       trunk.castShadow = true;
       trunk.receiveShadow = true;
       g.add(trunk);
 
-      const leafColor = isSakura ? 0xff9ec7 : 0x4fb34b;
-      const leafColor2 = isSakura ? 0xffb8d7 : 0x62c459;
-      const leafMat = new THREE.MeshStandardMaterial({ color: leafColor, roughness: 0.8 });
-      const leafMat2 = new THREE.MeshStandardMaterial({ color: leafColor2, roughness: 0.8 });
+      const leafColor = isSakura ? 0xff9ec7 : 0x4ab04a;
+      const leafColor2 = isSakura ? 0xffb8d7 : 0x64c65c;
+      const leafColor3 = isSakura ? 0xffd1e5 : 0x7dd46d;
+      const leafMat = new THREE.MeshStandardMaterial({ color: leafColor, roughness: 0.78 });
+      const leafMat2 = new THREE.MeshStandardMaterial({ color: leafColor2, roughness: 0.78 });
+      const leafMat3 = new THREE.MeshStandardMaterial({ color: leafColor3, roughness: 0.78 });
 
-      const c1 = new THREE.Mesh(new THREE.SphereGeometry(1.55 * s, 14, 12), leafMat);
+      const c1 = new THREE.Mesh(new THREE.SphereGeometry(1.5 * s, 14, 12), leafMat);
       c1.position.set(0, 2.85 * s, 0);
       c1.castShadow = true;
       g.add(c1);
 
-      const c2 = new THREE.Mesh(new THREE.SphereGeometry(1.1 * s, 12, 10), leafMat2);
-      c2.position.set(-0.85 * s, 2.5 * s, 0.5 * s);
+      const c2 = new THREE.Mesh(new THREE.SphereGeometry(1.08 * s, 12, 10), leafMat2);
+      c2.position.set(-0.85 * s, 2.48 * s, 0.45 * s);
       c2.castShadow = true;
       g.add(c2);
 
       const c3 = new THREE.Mesh(new THREE.SphereGeometry(1.05 * s, 12, 10), leafMat2);
-      c3.position.set(0.85 * s, 2.55 * s, -0.4 * s);
+      c3.position.set(0.85 * s, 2.52 * s, -0.35 * s);
       c3.castShadow = true;
       g.add(c3);
 
-      // かわいい実（りんご）
+      const c4 = new THREE.Mesh(new THREE.SphereGeometry(0.85 * s, 10, 8), leafMat3);
+      c4.position.set(0.1 * s, 3.65 * s, 0.2 * s);
+      c4.castShadow = true;
+      g.add(c4);
+
       if (!isSakura) {
-        const fruitMat = new THREE.MeshStandardMaterial({ color: 0xff6b6b, roughness: 0.4 });
-        [[0.75, 2.3, 1.0], [-0.7, 2.7, 0.95]].forEach(([fx, fy, fz]) => {
-          const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.2 * s, 8, 8), fruitMat);
+        const fruitMat = new THREE.MeshStandardMaterial({ color: 0xff6262, roughness: 0.35 });
+        [[0.75, 2.25, 0.98], [-0.68, 2.65, 0.92]].forEach(([fx, fy, fz]) => {
+          const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.19 * s, 8, 8), fruitMat);
           fruit.position.set(fx * s, fy * s, fz * s);
           g.add(fruit);
         });
@@ -367,25 +585,26 @@
     addFlower(x, z, hexColor) {
       const g = new THREE.Group();
       const stem = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.05, 0.05, 0.35, 6),
+        new THREE.CylinderGeometry(0.045, 0.045, 0.36, 6),
         new THREE.MeshStandardMaterial({ color: 0x3b8c3b })
       );
-      stem.position.y = 0.17;
+      stem.position.y = 0.18;
       g.add(stem);
 
-      const petal = new THREE.Mesh(
-        new THREE.SphereGeometry(0.19, 8, 8),
-        new THREE.MeshStandardMaterial({ color: hexColor, roughness: 0.6 })
-      );
-      petal.scale.y = 0.55;
-      petal.position.y = 0.36;
-      g.add(petal);
+      const petalMat = new THREE.MeshStandardMaterial({ color: hexColor, roughness: 0.55 });
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const p = new THREE.Mesh(new THREE.SphereGeometry(0.1, 7, 7), petalMat);
+        p.scale.y = 0.5;
+        p.position.set(Math.cos(a) * 0.12, 0.36, Math.sin(a) * 0.12);
+        g.add(p);
+      }
 
       const center = new THREE.Mesh(
-        new THREE.SphereGeometry(0.09, 8, 8),
+        new THREE.SphereGeometry(0.085, 8, 8),
         new THREE.MeshStandardMaterial({ color: 0xffe45e })
       );
-      center.position.y = 0.41;
+      center.position.y = 0.39;
       g.add(center);
 
       g.position.set(x, 0.42, z);
@@ -393,79 +612,169 @@
       return g;
     },
 
+    // ---- ホー博士のおうち＆精密3Dフクロウ ----
     buildOwlHouse(x, z) {
       const g = new THREE.Group();
-      // まるっこい家本体
-      const wall = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.1, 2.25, 2.3, 18),
-        new THREE.MeshStandardMaterial({ color: 0xf4e3c1, roughness: 0.85 })
+      // 石の基礎
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.35, 2.5, 0.35, 20),
+        new THREE.MeshStandardMaterial({ color: 0xc9c2b2, roughness: 0.92 })
       );
-      wall.position.y = 1.15;
+      base.position.y = 0.18;
+      g.add(base);
+
+      // まるっこい塗り壁
+      const wall = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.12, 2.26, 2.25, 20),
+        new THREE.MeshStandardMaterial({ color: 0xf7ebd2, roughness: 0.84 })
+      );
+      wall.position.y = 1.32;
       wall.castShadow = true;
       wall.receiveShadow = true;
       g.add(wall);
 
-      // 緑のとんがり屋根
+      // 緑のとんがり屋根＋縁取り
       const roof = new THREE.Mesh(
-        new THREE.ConeGeometry(2.85, 2.1, 18),
-        new THREE.MeshStandardMaterial({ color: 0x4ca66b, roughness: 0.75 })
+        new THREE.ConeGeometry(2.95, 2.15, 20),
+        new THREE.MeshStandardMaterial({ color: 0x459f67, roughness: 0.72 })
       );
-      roof.position.y = 3.2;
+      roof.position.y = 3.38;
       roof.castShadow = true;
       g.add(roof);
 
-      // ドア
+      const chimney = new THREE.Mesh(
+        new THREE.BoxGeometry(0.55, 1.1, 0.55),
+        new THREE.MeshStandardMaterial({ color: 0xc96b53, roughness: 0.85 })
+      );
+      chimney.position.set(-1.15, 3.6, -0.5);
+      chimney.castShadow = true;
+      g.add(chimney);
+
+      // アーチ付きドア＋ドアノブ
       const door = new THREE.Mesh(
-        new THREE.BoxGeometry(0.95, 1.35, 0.25),
+        new THREE.BoxGeometry(0.98, 1.4, 0.22),
         new THREE.MeshStandardMaterial({ color: 0x8f5732, roughness: 0.8 })
       );
-      door.position.set(0, 0.68, 2.12);
+      door.position.set(0, 0.95, 2.12);
       g.add(door);
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), new THREE.MeshStandardMaterial({ color: 0xf6c95e }));
+      knob.position.set(0.32, 0.92, 2.26);
+      g.add(knob);
 
-      // 3Dホー博士（家の前にいる！）
+      // 光る丸窓2つ
+      [-1.38, 1.38].forEach((wx) => {
+        const frame = new THREE.Mesh(
+          new THREE.TorusGeometry(0.34, 0.06, 8, 16),
+          new THREE.MeshStandardMaterial({ color: 0x7c4c29 })
+        );
+        frame.position.set(wx, 1.48, 1.72);
+        frame.rotation.y = wx < 0 ? -0.55 : 0.55;
+        g.add(frame);
+
+        const glass = new THREE.Mesh(
+          new THREE.CircleGeometry(0.31, 14),
+          new THREE.MeshStandardMaterial({ color: 0xfff3c4, emissive: 0xffb347, emissiveIntensity: 0.25 })
+        );
+        glass.position.set(wx * 0.99, 1.48, 1.7);
+        glass.rotation.y = wx < 0 ? -0.55 : 0.55;
+        g.add(glass);
+        this.windowGlows.push(glass);
+      });
+
+      // 精密3Dホー博士（羽角・ハート顔・丸メガネ・翼・蝶ネクタイ・博士帽）
       const owl = new THREE.Group();
-      const body = new THREE.Mesh(
-        new THREE.SphereGeometry(0.62, 14, 12),
-        new THREE.MeshStandardMaterial({ color: 0x8c6244, roughness: 0.85 })
-      );
-      body.scale.set(1, 1.15, 0.95);
-      body.position.y = 0.7;
+      const brownMat = new THREE.MeshStandardMaterial({ color: 0x845b3f, roughness: 0.8 });
+      const darkBrownMat = new THREE.MeshStandardMaterial({ color: 0x65432c, roughness: 0.82 });
+      const creamMat = new THREE.MeshStandardMaterial({ color: 0xf9eedb, roughness: 0.78 });
+
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.58, 16, 14), brownMat);
+      body.scale.set(1.02, 1.18, 0.95);
+      body.position.y = 0.72;
       body.castShadow = true;
       owl.add(body);
 
-      const belly = new THREE.Mesh(
-        new THREE.SphereGeometry(0.42, 12, 10),
-        new THREE.MeshStandardMaterial({ color: 0xf7e7cc })
-      );
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 12), creamMat);
+      belly.scale.set(1, 1.1, 0.75);
       belly.position.set(0, 0.62, 0.34);
       owl.add(belly);
 
-      [-0.22, 0.22].forEach((ex) => {
-        const eyeW = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), new THREE.MeshStandardMaterial({ color: 0xffffff }));
-        eyeW.position.set(ex, 0.92, 0.48);
-        owl.add(eyeW);
-        const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), new THREE.MeshStandardMaterial({ color: 0x222222 }));
-        pupil.position.set(ex, 0.92, 0.63);
+      // 左右の翼
+      const wingL = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), darkBrownMat);
+      wingL.scale.set(0.45, 1.35, 0.85);
+      wingL.position.set(-0.56, 0.68, 0.02);
+      wingL.rotation.z = 0.22;
+      owl.add(wingL);
+
+      const wingR = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), darkBrownMat);
+      wingR.scale.set(0.45, 1.35, 0.85);
+      wingR.position.set(0.56, 0.68, 0.02);
+      wingR.rotation.z = -0.22;
+      owl.add(wingR);
+      owl.userData.wingL = wingL;
+      owl.userData.wingR = wingR;
+
+      // 頭＆羽角＆フェイスディスク
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.48, 16, 14), brownMat);
+      head.position.y = 1.42;
+      head.castShadow = true;
+      owl.add(head);
+
+      [-0.3, 0.3].forEach((ex) => {
+        const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.34, 8), darkBrownMat);
+        tuft.position.set(ex, 1.82, 0.02);
+        tuft.rotation.z = ex < 0 ? 0.35 : -0.35;
+        owl.add(tuft);
+
+        const disc = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), creamMat);
+        disc.scale.set(1, 1, 0.45);
+        disc.position.set(ex * 0.62, 1.45, 0.38);
+        owl.add(disc);
+
+        const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), new THREE.MeshStandardMaterial({ color: 0x222026 }));
+        pupil.position.set(ex * 0.62, 1.45, 0.47);
         owl.add(pupil);
+
+        const spec = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        spec.position.set(ex * 0.62 - 0.025, 1.48, 0.53);
+        owl.add(spec);
+
+        // 丸メガネ
+        const glassRim = new THREE.Mesh(
+          new THREE.TorusGeometry(0.14, 0.022, 8, 16),
+          new THREE.MeshStandardMaterial({ color: 0xd49c3d, metalness: 0.4, roughness: 0.3 })
+        );
+        glassRim.position.set(ex * 0.62, 1.45, 0.5);
+        owl.add(glassRim);
       });
 
-      const beak = new THREE.Mesh(
-        new THREE.ConeGeometry(0.12, 0.26, 8),
-        new THREE.MeshStandardMaterial({ color: 0xf5a623 })
-      );
+      // くちばし
+      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 8), new THREE.MeshStandardMaterial({ color: 0xf09d2c }));
       beak.rotation.x = Math.PI / 2;
-      beak.position.set(0, 0.78, 0.62);
+      beak.position.set(0, 1.32, 0.5);
       owl.add(beak);
 
-      // 博士帽
-      const hatTop = new THREE.Mesh(
-        new THREE.BoxGeometry(0.8, 0.1, 0.8),
-        new THREE.MeshStandardMaterial({ color: 0x384b6b })
-      );
-      hatTop.position.set(0, 1.4, 0);
-      owl.add(hatTop);
+      // 蝶ネクタイ
+      const tieMat = new THREE.MeshStandardMaterial({ color: 0x3b9c79 });
+      [-0.1, 0.1].forEach((tx) => {
+        const bow = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.16, 6), tieMat);
+        bow.rotation.z = tx < 0 ? -Math.PI / 2 : Math.PI / 2;
+        bow.position.set(tx, 1.02, 0.48);
+        owl.add(bow);
+      });
 
-      owl.position.set(1.5, 0, 2.3);
+      // 博士帽＋タッセル
+      const hatBase = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.16, 12), new THREE.MeshStandardMaterial({ color: 0x2f4362 }));
+      hatBase.position.y = 1.88;
+      owl.add(hatBase);
+      const hatTop = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.08, 0.78), new THREE.MeshStandardMaterial({ color: 0x3a5278 }));
+      hatTop.position.y = 1.98;
+      hatTop.rotation.y = Math.PI / 4;
+      owl.add(hatTop);
+      const tassel = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), new THREE.MeshStandardMaterial({ color: 0xf6c945 }));
+      tassel.position.set(0.42, 1.82, 0.1);
+      owl.add(tassel);
+
+      owl.position.set(1.65, 0.15, 2.35);
       owl.rotation.y = -0.35;
       g.add(owl);
       this.owlMesh = owl;
@@ -474,37 +783,114 @@
       this.scene.add(g);
     },
 
-    buildWorkbench(x, z) {
+    // ---- 新施設：にじいろマーケット（おみせ） ----
+    buildMarketShop(x, z) {
       const g = new THREE.Group();
-      const top = new THREE.Mesh(
-        new THREE.BoxGeometry(2.2, 0.25, 1.3),
-        new THREE.MeshStandardMaterial({ color: 0xd99b5e, roughness: 0.8 })
-      );
-      top.position.y = 0.95;
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0xc2864d, roughness: 0.85 });
+      const creamMat = new THREE.MeshStandardMaterial({ color: 0xfff8eb, roughness: 0.85 });
+      const stripeA = new THREE.MeshStandardMaterial({ color: 0xe86f5c, roughness: 0.7 });
+      const stripeB = new THREE.MeshStandardMaterial({ color: 0xfffdf5, roughness: 0.75 });
+
+      // カウンター
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(3.1, 1.0, 1.4), creamMat);
+      counter.position.y = 0.5;
+      counter.castShadow = true;
+      counter.receiveShadow = true;
+      g.add(counter);
+
+      const top = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.16, 1.56), woodMat);
+      top.position.y = 1.06;
       top.castShadow = true;
       g.add(top);
 
-      [[-0.85, -0.45], [0.85, -0.45], [-0.85, 0.45], [0.85, 0.45]].forEach(([lx, lz]) => {
+      // 4本の柱
+      [[-1.4, -0.58], [1.4, -0.58], [-1.4, 0.58], [1.4, 0.58]].forEach(([px, pz]) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 2.35, 8), woodMat);
+        post.position.set(px, 1.18, pz);
+        post.castShadow = true;
+        g.add(post);
+      });
+
+      // ストライプの屋根テント
+      for (let i = 0; i < 6; i++) {
+        const tile = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.14, 1.9), i % 2 === 0 ? stripeA : stripeB);
+        tile.position.set(-1.45 + i * 0.58, 2.45, 0.05);
+        tile.rotation.x = 0.18;
+        tile.castShadow = true;
+        g.add(tile);
+      }
+
+      // 陳列された可愛い商品（りんご・花ポット・コイン瓶）
+      const appleMat = new THREE.MeshStandardMaterial({ color: 0xff5e5e, roughness: 0.35 });
+      [[-0.9, 1.24, 0.25], [-0.65, 1.24, 0.32], [-0.78, 1.24, 0.05]].forEach(([ax, ay, az]) => {
+        const a = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), appleMat);
+        a.position.set(ax, ay, az);
+        g.add(a);
+      });
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.22, 8), new THREE.MeshStandardMaterial({ color: 0xd97b54 }));
+      pot.position.set(0.85, 1.24, 0.15);
+      g.add(pot);
+      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshStandardMaterial({ color: 0xff8fb6 }));
+      fl.position.set(0.85, 1.46, 0.15);
+      g.add(fl);
+      const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.32, 10), new THREE.MeshStandardMaterial({ color: 0xf7cf46, roughness: 0.3 }));
+      jar.position.set(0.1, 1.28, 0.15);
+      g.add(jar);
+
+      g.position.set(x, 0.4, z);
+      g.rotation.y = 0.42;
+      this.scene.add(g);
+    },
+
+    buildWorkbench(x, z) {
+      const g = new THREE.Group();
+      const top = new THREE.Mesh(
+        new THREE.BoxGeometry(2.3, 0.24, 1.35),
+        new THREE.MeshStandardMaterial({ color: 0xd99b5e, roughness: 0.78 })
+      );
+      top.position.y = 0.96;
+      top.castShadow = true;
+      g.add(top);
+
+      [[-0.9, -0.48], [0.9, -0.48], [-0.9, 0.48], [0.9, 0.48]].forEach(([lx, lz]) => {
         const leg = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.1, 0.1, 0.95, 8),
+          new THREE.CylinderGeometry(0.1, 0.11, 0.96, 8),
           new THREE.MeshStandardMaterial({ color: 0x8c5830 })
         );
-        leg.position.set(lx, 0.47, lz);
+        leg.position.set(lx, 0.48, lz);
         g.add(leg);
       });
 
-      // 作業台の上の看板ポール
-      const sign = new THREE.Mesh(
-        new THREE.BoxGeometry(1.0, 0.7, 0.12),
-        new THREE.MeshStandardMaterial({ color: 0xffe066, roughness: 0.6 })
+      // 設計図の巻物＆金づち
+      const blueprint = new THREE.Mesh(
+        new THREE.BoxGeometry(0.75, 0.04, 0.52),
+        new THREE.MeshStandardMaterial({ color: 0x62a8e5, roughness: 0.6 })
       );
-      sign.position.set(0, 1.55, -0.5);
+      blueprint.position.set(-0.4, 1.1, 0.08);
+      blueprint.rotation.y = 0.18;
+      g.add(blueprint);
+
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.46, 6), new THREE.MeshStandardMaterial({ color: 0x8f5732 }));
+      handle.rotation.z = Math.PI / 2;
+      handle.position.set(0.55, 1.13, 0.1);
+      g.add(handle);
+      const hammerHead = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.24), new THREE.MeshStandardMaterial({ color: 0x6e7885, metalness: 0.4 }));
+      hammerHead.position.set(0.76, 1.15, 0.1);
+      g.add(hammerHead);
+
+      // 看板
+      const sign = new THREE.Mesh(
+        new THREE.BoxGeometry(1.15, 0.68, 0.12),
+        new THREE.MeshStandardMaterial({ color: 0xffe27a, roughness: 0.55 })
+      );
+      sign.position.set(0, 1.62, -0.55);
       g.add(sign);
 
       g.position.set(x, 0.4, z);
       this.scene.add(g);
     },
 
+    // ---- 精密3D住人たち（5人：両腕・靴・しっぽ・服・耳ディテールつき） ----
     buildResidents() {
       const list = MMI.RESIDENTS || [];
       list.forEach((res) => {
@@ -512,7 +898,7 @@
 
         // 足元の影
         const shadow = new THREE.Mesh(
-          new THREE.CircleGeometry(0.62, 14),
+          new THREE.CircleGeometry(0.64, 16),
           new THREE.MeshBasicMaterial({ color: 0x204030, transparent: true, opacity: 0.24 })
         );
         shadow.rotation.x = -Math.PI / 2;
@@ -520,74 +906,431 @@
         g.add(shadow);
 
         const bodyMat = new THREE.MeshStandardMaterial({ color: res.bodyColor, roughness: 0.8 });
-        const shirtMat = new THREE.MeshStandardMaterial({ color: res.shirtColor, roughness: 0.75 });
+        const shirtMat = new THREE.MeshStandardMaterial({ color: res.shirtColor, roughness: 0.72 });
+        const accentMat = new THREE.MeshStandardMaterial({ color: res.accentColor || 0xf6d167, roughness: 0.68 });
+        const shoeMat = new THREE.MeshStandardMaterial({ color: 0x564336, roughness: 0.8 });
 
-        // 体（服）
-        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.46, 0.8, 12), shirtMat);
+        // 足＆くつ
+        [-0.18, 0.18].forEach((lx) => {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.34, 8), bodyMat);
+          leg.position.set(lx, 0.22, 0);
+          g.add(leg);
+          const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), shoeMat);
+          shoe.scale.set(0.95, 0.65, 1.35);
+          shoe.position.set(lx, 0.1, 0.05);
+          g.add(shoe);
+        });
+
+        // 服の胴体（やわらかいAライン）
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.46, 0.72, 14), shirtMat);
         torso.position.y = 0.72;
         torso.castShadow = true;
         g.add(torso);
 
+        // 首元のスカーフ／バンダナ／エプロン
+        const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.08, 8, 16), accentMat);
+        scarf.rotation.x = Math.PI / 2;
+        scarf.position.y = 1.04;
+        g.add(scarf);
+
+        // 両腕
+        const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.46, 8), bodyMat);
+        armL.position.set(-0.43, 0.82, 0.04);
+        armL.rotation.z = 0.32;
+        armL.castShadow = true;
+        g.add(armL);
+
+        const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.46, 8), bodyMat);
+        armR.position.set(0.43, 0.82, 0.04);
+        armR.rotation.z = -0.32;
+        armR.castShadow = true;
+        g.add(armR);
+
+        // 動物ごとの尻尾
+        const tail = new THREE.Mesh(
+          res.id === 'mike' || res.id === 'ren'
+            ? new THREE.CylinderGeometry(0.07, 0.14, 0.58, 8)
+            : new THREE.SphereGeometry(0.16, 8, 8),
+          bodyMat
+        );
+        tail.position.set(0, 0.56, -0.44);
+        if (res.id === 'mike' || res.id === 'ren') {
+          tail.rotation.x = -0.85;
+          tail.position.set(0, 0.64, -0.52);
+        }
+        g.add(tail);
+
         // 頭
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 12), bodyMat);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.49, 16, 14), bodyMat);
         head.position.y = 1.48;
         head.castShadow = true;
         g.add(head);
 
-        // 動物ごとの特徴的な耳
+        // 動物ごとの特徴的な耳＆ディテール
         if (res.id === 'ganta') {
-          // クマの丸い耳
           [-0.36, 0.36].forEach((ex) => {
             const ear = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), bodyMat);
-            ear.position.set(ex, 1.9, 0);
+            ear.position.set(ex, 1.88, 0);
             g.add(ear);
+            const inner = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), new THREE.MeshStandardMaterial({ color: 0xd4a074 }));
+            inner.position.set(ex, 1.88, 0.1);
+            g.add(inner);
           });
         } else if (res.id === 'mike') {
-          // ネコの三角耳
-          [-0.3, 0.3].forEach((ex) => {
-            const ear = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.36, 6), bodyMat);
-            ear.position.set(ex, 1.96, 0);
+          [-0.28, 0.28].forEach((ex) => {
+            const ear = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.38, 8), bodyMat);
+            ear.position.set(ex, 1.94, 0);
             ear.rotation.z = ex < 0 ? 0.22 : -0.22;
             g.add(ear);
+            const inner = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 6), new THREE.MeshStandardMaterial({ color: 0xf7a8b8 }));
+            inner.position.set(ex, 1.92, 0.08);
+            inner.rotation.z = ex < 0 ? 0.22 : -0.22;
+            g.add(inner);
+          });
+        } else if (res.id === 'koharu') {
+          // ウサギの長い耳＋花飾り
+          [-0.2, 0.2].forEach((ex) => {
+            const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.64, 10), bodyMat);
+            ear.position.set(ex, 2.15, 0);
+            ear.rotation.z = ex < 0 ? 0.14 : -0.14;
+            ear.castShadow = true;
+            g.add(ear);
+            const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.065, 0.44, 8), new THREE.MeshStandardMaterial({ color: 0xf8b8cc }));
+            inner.position.set(ex, 2.14, 0.07);
+            inner.rotation.z = ex < 0 ? 0.14 : -0.14;
+            g.add(inner);
+          });
+          const flowerPin = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), accentMat);
+          flowerPin.position.set(0.32, 1.82, 0.22);
+          g.add(flowerPin);
+        } else if (res.id === 'ren') {
+          // キツネの大きな三角耳
+          [-0.3, 0.3].forEach((ex) => {
+            const ear = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.46, 8), bodyMat);
+            ear.position.set(ex, 1.98, 0);
+            ear.rotation.z = ex < 0 ? 0.26 : -0.26;
+            g.add(ear);
+            const inner = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.28, 6), new THREE.MeshStandardMaterial({ color: 0xfff2df }));
+            inner.position.set(ex, 1.95, 0.09);
+            inner.rotation.z = ex < 0 ? 0.26 : -0.26;
+            g.add(inner);
           });
         } else {
           // イヌの垂れ耳
           [-0.45, 0.45].forEach((ex) => {
-            const ear = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), new THREE.MeshStandardMaterial({ color: 0x9c6c40, roughness: 0.85 }));
-            ear.scale.set(0.65, 1.45, 0.8);
-            ear.position.set(ex, 1.44, 0.05);
+            const ear = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), new THREE.MeshStandardMaterial({ color: 0xa67242, roughness: 0.85 }));
+            ear.scale.set(0.62, 1.48, 0.82);
+            ear.position.set(ex, 1.42, 0.05);
             g.add(ear);
           });
         }
 
-        // 目＆鼻
-        const eyeMat = new THREE.MeshStandardMaterial({ color: 0x222222 });
+        // 目（ハイライト付き）＋ほっぺ＋口元＋鼻
+        const eyeMat = new THREE.MeshStandardMaterial({ color: 0x232026 });
+        const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const cheekMat = new THREE.MeshStandardMaterial({ color: 0xff9eb2, roughness: 0.8 });
         [-0.17, 0.17].forEach((ex) => {
-          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), eyeMat);
-          eye.position.set(ex, 1.5, 0.45);
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.068, 10, 8), eyeMat);
+          eye.position.set(ex, 1.52, 0.44);
           g.add(eye);
+          const gl = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 6), whiteMat);
+          gl.position.set(ex - 0.02, 1.545, 0.495);
+          g.add(gl);
+          const ch = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), cheekMat);
+          ch.scale.set(1.2, 0.7, 0.5);
+          ch.position.set(ex * 1.65, 1.4, 0.41);
+          g.add(ch);
         });
-        const snout = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), new THREE.MeshStandardMaterial({ color: 0xfff0dc }));
-        snout.scale.set(1.2, 0.85, 0.9);
-        snout.position.set(0, 1.36, 0.45);
+
+        const snout = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), new THREE.MeshStandardMaterial({ color: 0xfff3e2 }));
+        snout.scale.set(1.25, 0.85, 0.9);
+        snout.position.set(0, 1.36, 0.44);
         g.add(snout);
 
-        // 頭上のイベント案内マーカー（未クリアのときキラキラ浮く！）
+        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), new THREE.MeshStandardMaterial({ color: res.id === 'koharu' ? 0xee8da4 : 0x3e2a1e }));
+        nose.position.set(0, 1.41, 0.56);
+        g.add(nose);
+
+        // 未クリア時の頭上キラキラマーカー
         const marker = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.24, 0),
+          new THREE.OctahedronGeometry(0.22, 0),
           new THREE.MeshStandardMaterial({ color: 0xffd447, emissive: 0xf59e0b, emissiveIntensity: 0.55 })
         );
-        marker.position.set(0, 2.55, 0);
+        marker.position.set(0, 2.68, 0);
         g.add(marker);
 
         g.position.set(res.pos.x, 0.42, res.pos.z);
         this.scene.add(g);
-        this.residentMeshes.push({ res, group: g, marker });
+        this.residentMeshes.push({ res, group: g, marker, armL, armR, tail });
+      });
+    },
+
+    // ---- 強み発見で島に建つ5つの3D成長ランドマーク ----
+    buildLandmarks() {
+      this.landmarkGroups = {};
+
+      // 1. 虹色の花畑＆ガゼボ（kindness）
+      const gFlower = new THREE.Group();
+      const archMat = new THREE.MeshStandardMaterial({ color: 0xfffaf0, roughness: 0.7 });
+      [-1.1, 1.1].forEach((px) => {
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 2.0, 8), archMat);
+        pillar.position.set(px, 1.0, 0);
+        pillar.castShadow = true;
+        gFlower.add(pillar);
+      });
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.1, 8, 18, Math.PI), archMat);
+      arch.position.set(0, 2.0, 0);
+      gFlower.add(arch);
+      const colors = [0xff6b9d, 0xffd166, 0x6ce5b1, 0x64b5f6, 0xc084fc, 0xff9a62];
+      for (let i = 0; i < 16; i++) {
+        const fx = -2.2 + (i % 4) * 1.45 + randRange(-0.2, 0.2);
+        const fz = -1.6 + Math.floor(i / 4) * 1.1 + randRange(-0.2, 0.2);
+        const fl = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshStandardMaterial({ color: colors[i % colors.length] }));
+        fl.scale.y = 0.55;
+        fl.position.set(fx, 0.32, fz);
+        gFlower.add(fl);
+      }
+      gFlower.position.set(-7.6, 0.42, 7.2);
+      gFlower.visible = false;
+      this.scene.add(gFlower);
+      this.landmarkGroups.flower_garden = gFlower;
+
+      // 2. 海辺の白い灯台（perseverance）
+      const gLight = new THREE.Group();
+      const towerW = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65 });
+      const towerR = new THREE.MeshStandardMaterial({ color: 0xe65c53, roughness: 0.65 });
+      for (let i = 0; i < 4; i++) {
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.88 - i * 0.12, 1.0 - i * 0.12, 1.15, 16), i % 2 === 0 ? towerW : towerR);
+        seg.position.y = 0.58 + i * 1.12;
+        seg.castShadow = true;
+        gLight.add(seg);
+      }
+      const lamp = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.5, 0.5, 0.72, 12),
+        new THREE.MeshStandardMaterial({ color: 0xfff5b8, emissive: 0xffca3a, emissiveIntensity: 0.9 })
+      );
+      lamp.position.y = 5.05;
+      gLight.add(lamp);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(0.76, 0.85, 14), towerR);
+      roof.position.y = 5.82;
+      gLight.add(roof);
+
+      const beam = new THREE.Mesh(
+        new THREE.ConeGeometry(1.4, 8.5, 12, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xfff3a8, transparent: true, opacity: 0.24, side: THREE.DoubleSide })
+      );
+      beam.rotation.z = Math.PI / 2;
+      beam.position.set(4.2, 5.05, 0);
+      const beamPivot = new THREE.Group();
+      beamPivot.add(beam);
+      gLight.add(beamPivot);
+      this.lighthouseBeam = beamPivot;
+
+      gLight.position.set(-10.8, 0.15, 10.6);
+      gLight.visible = false;
+      this.scene.add(gLight);
+      this.landmarkGroups.lighthouse = gLight;
+
+      // 3. みんなの噴水広場（planning）
+      const gFountain = new THREE.Group();
+      const stoneMat = new THREE.MeshStandardMaterial({ color: 0xe7e1d3, roughness: 0.8 });
+      const poolRim = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.9, 0.5, 20), stoneMat);
+      poolRim.position.y = 0.25;
+      poolRim.castShadow = true;
+      gFountain.add(poolRim);
+      const poolWater = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.44, 20), new THREE.MeshStandardMaterial({ color: 0x52d1f7, roughness: 0.2 }));
+      poolWater.position.y = 0.34;
+      gFountain.add(poolWater);
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 1.4, 12), stoneMat);
+      col.position.y = 0.95;
+      gFountain.add(col);
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.35, 0.32, 16), stoneMat);
+      bowl.position.y = 1.65;
+      gFountain.add(bowl);
+      const jet = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.9, 10), new THREE.MeshStandardMaterial({ color: 0xd9f7ff, transparent: true, opacity: 0.78 }));
+      jet.position.y = 2.15;
+      gFountain.add(jet);
+      this.fountainWater = jet;
+
+      gFountain.position.set(0, 0.42, 1.4);
+      gFountain.visible = false;
+      this.scene.add(gFountain);
+      this.landmarkGroups.fountain_plaza = gFountain;
+
+      // 4. 星空の展望台（careful_observe）
+      const gObs = new THREE.Group();
+      const obsWall = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.65, 2.0, 16), new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.8 }));
+      obsWall.position.y = 1.0;
+      obsWall.castShadow = true;
+      gObs.add(obsWall);
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(1.52, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), new THREE.MeshStandardMaterial({ color: 0x4b74b8, roughness: 0.5 }));
+      dome.position.y = 2.0;
+      gObs.add(dome);
+      const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 1.6, 10), new THREE.MeshStandardMaterial({ color: 0xf0c24b, metalness: 0.35 }));
+      scope.rotation.z = -0.7;
+      scope.position.set(1.0, 2.75, 0.3);
+      gObs.add(scope);
+
+      gObs.position.set(8.6, 0.42, -7.8);
+      gObs.visible = false;
+      this.scene.add(gObs);
+      this.landmarkGroups.observatory = gObs;
+
+      // 5. お祭り広場＆ちょうちんやぐら（courage）
+      const gFest = new THREE.Group();
+      const stage = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.5, 2.6), new THREE.MeshStandardMaterial({ color: 0xc27b43, roughness: 0.85 }));
+      stage.position.y = 0.25;
+      gFest.add(stage);
+      [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]].forEach(([px, pz]) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.6, 8), new THREE.MeshStandardMaterial({ color: 0xd94848 }));
+        post.position.set(px, 1.5, pz);
+        gFest.add(post);
+      });
+      const lanternColors = [0xff6b6b, 0xffd93d, 0x6bcb77, 0x4d96ff];
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const ch = new THREE.Mesh(
+          new THREE.SphereGeometry(0.24, 10, 8),
+          new THREE.MeshStandardMaterial({ color: lanternColors[i], emissive: lanternColors[i], emissiveIntensity: 0.4 })
+        );
+        ch.scale.y = 1.25;
+        ch.position.set(Math.cos(a) * 1.1, 2.45, Math.sin(a) * 1.1);
+        gFest.add(ch);
+      }
+      gFest.position.set(8.6, 0.42, 7.6);
+      gFest.visible = false;
+      this.scene.add(gFest);
+      this.landmarkGroups.festival_stage = gFest;
+    },
+
+    // ---- 3D花壇（3つの区画：種→芽→つぼみ→開花） ----
+    buildGardenPlots() {
+      const basePos = [
+        { x: -5.6, z: 6.4 },
+        { x: -4.0, z: 6.4 },
+        { x: -2.4, z: 6.4 }
+      ];
+      this.gardenPlotMeshes = [];
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x9b643b, roughness: 0.9 });
+      const soilMat = new THREE.MeshStandardMaterial({ color: 0x6b472b, roughness: 0.95 });
+
+      basePos.forEach((p, idx) => {
+        const g = new THREE.Group();
+        const box = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.24, 1.3), frameMat);
+        box.position.y = 0.12;
+        box.castShadow = true;
+        g.add(box);
+
+        const soil = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.26, 1.12), soilMat);
+        soil.position.y = 0.13;
+        g.add(soil);
+
+        const plantHolder = new THREE.Group();
+        plantHolder.position.y = 0.26;
+        g.add(plantHolder);
+
+        g.position.set(p.x, 0.42, p.z);
+        this.scene.add(g);
+        this.gardenPlotMeshes.push({ index: idx, pos: p, group: g, plantHolder });
+      });
+    },
+
+    syncGardenPlots() {
+      if (!this.state || !this.gardenPlotMeshes.length) return;
+      const plots = this.state.gardenPlots || [];
+      this.gardenPlotMeshes.forEach((pm, idx) => {
+        while (pm.plantHolder.children.length > 0) {
+          pm.plantHolder.remove(pm.plantHolder.children[0]);
+        }
+        const plot = plots[idx];
+        if (!plot || !plot.seedId) return;
+        const seedDef = (MMI.CONFIG.FLOWER_SEEDS || []).find((s) => s.id === plot.seedId);
+        const col = seedDef ? seedDef.colorHex : 0xff7aa2;
+        const need = seedDef ? seedDef.waterNeed : 2;
+        const stage = plot.watered >= need ? 2 : plot.watered >= 1 ? 1 : 0;
+
+        const stemMat = new THREE.MeshStandardMaterial({ color: 0x4ca84c });
+        if (stage === 0) {
+          // 小さな双葉
+          const sprout = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), stemMat);
+          sprout.scale.set(1.3, 0.5, 0.8);
+          sprout.position.y = 0.12;
+          pm.plantHolder.add(sprout);
+        } else if (stage === 1) {
+          // つぼみ
+          const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.48, 6), stemMat);
+          stem.position.y = 0.24;
+          pm.plantHolder.add(stem);
+          const bud = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshStandardMaterial({ color: col }));
+          bud.position.y = 0.52;
+          pm.plantHolder.add(bud);
+        } else {
+          // 満開の花3本！
+          [[-0.22, -0.1], [0.22, 0.08], [0, 0.2]].forEach(([ox, oz]) => {
+            const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.65, 6), stemMat);
+            stem.position.set(ox, 0.32, oz);
+            pm.plantHolder.add(stem);
+            const bloom = new THREE.Mesh(
+              new THREE.SphereGeometry(0.22, 10, 8),
+              new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.18 })
+            );
+            bloom.scale.y = 0.68;
+            bloom.position.set(ox, 0.68, oz);
+            pm.plantHolder.add(bloom);
+          });
+        }
+      });
+    },
+
+    // ---- たからさがしスポット（島にキラキラ出現） ----
+    spawnTreasureSpots() {
+      this.treasureSpots.forEach((sp) => this.scene.remove(sp.mesh));
+      this.treasureSpots = [];
+
+      const candidates = [
+        { x: -11.4, z: 4.4 },
+        { x: 11.2, z: -2.4 },
+        { x: -3.8, z: -10.2 },
+        { x: 6.2, z: 11.2 },
+        { x: -10.2, z: -7.6 },
+        { x: 24.0, z: 4.5, requireUnlock: 'east_bridge' },
+        { x: -2.5, z: -22.5, requireUnlock: 'north_grove' }
+      ];
+
+      const valid = candidates.filter((c) => !c.requireUnlock || MMI.Storage.hasUnlock(this.state, c.requireUnlock));
+      const picked = valid.sort(() => Math.random() - 0.5).slice(0, 3);
+
+      picked.forEach((pos) => {
+        const g = new THREE.Group();
+        const mound = new THREE.Mesh(
+          new THREE.ConeGeometry(0.45, 0.22, 10),
+          new THREE.MeshStandardMaterial({ color: 0xdfb878, roughness: 0.9 })
+        );
+        mound.position.y = 0.1;
+        g.add(mound);
+
+        const star = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.24, 0),
+          new THREE.MeshStandardMaterial({ color: 0xfff07a, emissive: 0xf59e0b, emissiveIntensity: 0.8 })
+        );
+        star.position.y = 0.62;
+        g.add(star);
+
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.38, 0.54, 16),
+          new THREE.MeshBasicMaterial({ color: 0xffe46b, transparent: true, opacity: 0.65, side: THREE.DoubleSide })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.05;
+        g.add(ring);
+
+        g.position.set(pos.x, 0.42, pos.z);
+        this.scene.add(g);
+        this.treasureSpots.push({ x: pos.x, z: pos.z, mesh: g, star, ring, dug: false });
       });
     },
 
     buildEastBridgeAndCape() {
-      // 壊れた橋（解放前）
       this.brokenBridgeGroup = new THREE.Group();
       const darkWood = new THREE.MeshStandardMaterial({ color: 0x7d4f2d, roughness: 0.95 });
       const p1 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.22, 2.2), darkWood);
@@ -600,7 +1343,6 @@
       this.brokenBridgeGroup.add(post);
       this.scene.add(this.brokenBridgeGroup);
 
-      // 開通した立派な木の橋（解放後）
       this.bridgeGroup = new THREE.Group();
       const bridgeWood = new THREE.MeshStandardMaterial({ color: 0xc9884c, roughness: 0.8 });
       for (let i = 0; i < 6; i++) {
@@ -610,7 +1352,6 @@
         plank.receiveShadow = true;
         this.bridgeGroup.add(plank);
       }
-      // 手すり
       [-1.2, 1.2].forEach((rz) => {
         const rail = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.16, 0.16), darkWood);
         rail.position.set(15.8, 1.25, 2.0 + rz);
@@ -618,7 +1359,6 @@
       });
       this.scene.add(this.bridgeGroup);
 
-      // ひみつの岬（東の小島：遠目から常に見えるけど橋がないと渡れない！）
       this.capeGroup = new THREE.Group();
       const capeSand = new THREE.Mesh(
         new THREE.CylinderGeometry(7.2, 8.2, 0.95, 28),
@@ -636,7 +1376,6 @@
       capeGrass.receiveShadow = true;
       this.capeGroup.add(capeGrass);
 
-      // 岬のシンボル灯り岩
       const crystal = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.95, 0),
         new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x0ea5e9, emissiveIntensity: 0.45, roughness: 0.2 })
@@ -650,7 +1389,6 @@
     },
 
     buildNorthGrove() {
-      // 解放前の丸太バリケード
       this.groveBlockGroup = new THREE.Group();
       const logMat = new THREE.MeshStandardMaterial({ color: 0x8d5b34, roughness: 0.9 });
       [-1.0, 0, 1.0].forEach((bx) => {
@@ -660,7 +1398,6 @@
       });
       this.scene.add(this.groveBlockGroup);
 
-      // 解放後の「きらめきの大樹」エリア＋連絡路
       this.groveGroup = new THREE.Group();
       const stoneMat = new THREE.MeshStandardMaterial({ color: 0xe6dec8, roughness: 0.9 });
       for (let i = 0; i < 4; i++) {
@@ -688,7 +1425,6 @@
 
       this.scene.add(this.groveGroup);
 
-      // 桜色のシンボル大樹（常に見えるが、解放すると歩いて行けてちょうレア虫が湧く！）
       const tBig = this.addCuteTree(0, -25.2, 1.75, true);
       const tLeft = this.addCuteTree(-4.2, -22.2, 1.05, true);
       const tRight = this.addCuteTree(4.2, -22.2, 1.05, true);
@@ -696,7 +1432,6 @@
       this.treeSpots.push({ x: -4.2, z: -22.2, area: 'grove', mesh: tLeft, shakeTimer: 0, cooldown: 0 });
       this.treeSpots.push({ x: 4.2, z: -22.2, area: 'grove', mesh: tRight, shakeTimer: 0, cooldown: 0 });
 
-      // 華やかな花畑
       [[-2.4, -20.5, 0xff7eb6], [2.4, -20.5, 0xffd447], [-3.2, -24.5, 0xa78bfa], [3.2, -24.5, 0x38bdf8]].forEach(([fx, fz, col]) => {
         this.addFlower(fx, fz, col);
       });
@@ -705,7 +1440,7 @@
     createCloud() {
       const g = new THREE.Group();
       const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
-      [[0, 0, 0, 1.6], [1.4, -0.2, 0.2, 1.2], [-1.3, -0.15, -0.2, 1.25]].forEach(([cx, cy, cz, r]) => {
+      [[0, 0, 0, 1.65], [1.4, -0.2, 0.2, 1.25], [-1.35, -0.15, -0.2, 1.3]].forEach(([cx, cy, cz, r]) => {
         const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 10), mat);
         m.position.set(cx, cy, cz);
         g.add(m);
@@ -713,11 +1448,11 @@
       return g;
     },
 
+    // ---- 本格3D主人公アバター（着せ替え対応・両腕・髪・スニーカー・リュック） ----
     buildPlayer() {
       this.playerGroup = new THREE.Group();
       this.playerRig = new THREE.Group();
 
-      // 足元の影
       const shadowDisc = new THREE.Mesh(
         new THREE.CircleGeometry(0.68, 16),
         new THREE.MeshBasicMaterial({ color: 0x204030, transparent: true, opacity: 0.24 })
@@ -726,84 +1461,34 @@
       shadowDisc.position.y = 0.04;
       this.playerGroup.add(shadowDisc);
 
-      // 左足・右足
-      const legMat = new THREE.MeshStandardMaterial({ color: 0x524037, roughness: 0.85 });
-      this.legL = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.55, 8), legMat);
-      this.legL.position.set(-0.22, 0.28, 0);
-      this.legL.castShadow = true;
-      this.playerRig.add(this.legL);
-
-      this.legR = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.55, 8), legMat);
-      this.legR.position.set(0.22, 0.28, 0);
-      this.legR.castShadow = true;
-      this.playerRig.add(this.legR);
-
-      // まるい胴体（服）
-      const body = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.38, 0.48, 0.85, 14),
-        new THREE.MeshStandardMaterial({ color: 0x3ea683, roughness: 0.75 })
-      );
-      body.position.y = 0.88;
-      body.castShadow = true;
-      this.playerRig.add(body);
-
-      // まるい頭
-      const head = new THREE.Mesh(
-        new THREE.SphereGeometry(0.55, 16, 14),
-        new THREE.MeshStandardMaterial({ color: 0xffe0c2, roughness: 0.75 })
-      );
-      head.position.y = 1.65;
-      head.castShadow = true;
-      this.playerRig.add(head);
-
-      // ぼうし（あつ森風の元気なカラー）
-      const hat = new THREE.Mesh(
-        new THREE.SphereGeometry(0.58, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
-        new THREE.MeshStandardMaterial({ color: 0xff7f5c, roughness: 0.7 })
-      );
-      hat.position.y = 1.72;
-      hat.castShadow = true;
-      this.playerRig.add(hat);
-
-      const brim = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.68, 0.68, 0.08, 16),
-        new THREE.MeshStandardMaterial({ color: 0xff9473, roughness: 0.7 })
-      );
-      brim.position.set(0, 1.72, 0.12);
-      this.playerRig.add(brim);
-
-      // 目＆ほっぺ（+Z方向が正面）
-      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x262f3b });
-      const cheekMat = new THREE.MeshStandardMaterial({ color: 0xff9eb2 });
-      [-0.19, 0.19].forEach((ex) => {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), eyeMat);
-        eye.position.set(ex, 1.62, 0.49);
-        this.playerRig.add(eye);
-        const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), cheekMat);
-        cheek.position.set(ex * 1.5, 1.5, 0.47);
-        this.playerRig.add(cheek);
-      });
+      // アバター外見ホルダー（着せ替えでここだけ再構築）
+      this.playerAvatarGroup = new THREE.Group();
+      this.playerRig.add(this.playerAvatarGroup);
 
       // 右手ピボット（道具を持つ）
       this.handPivot = new THREE.Group();
-      this.handPivot.position.set(0.48, 1.05, 0.15);
+      this.handPivot.position.set(0.46, 1.02, 0.14);
 
       // ① 3D釣りざお
       const rodGroup = new THREE.Group();
       this.rodStick = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.035, 0.06, 2.3, 8),
-        new THREE.MeshStandardMaterial({ color: 0x9b6238, roughness: 0.7 })
+        new THREE.CylinderGeometry(0.032, 0.058, 2.35, 8),
+        new THREE.MeshStandardMaterial({ color: 0x9b6238, roughness: 0.65 })
       );
       this.rodStick.rotation.x = Math.PI * 0.34;
       this.rodStick.position.set(0, 0.55, 0.95);
       rodGroup.add(this.rodStick);
+      const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.08, 10), new THREE.MeshStandardMaterial({ color: 0xd9e2ec, metalness: 0.5 }));
+      reel.rotation.z = Math.PI / 2;
+      reel.position.set(0.06, 0.12, 0.25);
+      rodGroup.add(reel);
       this.handPivot.add(rodGroup);
       this.toolMeshes.rod = rodGroup;
 
       // ② 3D虫あみ
       const netGroup = new THREE.Group();
       this.netStick = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.04, 0.05, 1.8, 8),
+        new THREE.CylinderGeometry(0.038, 0.05, 1.8, 8),
         new THREE.MeshStandardMaterial({ color: 0xb07542, roughness: 0.7 })
       );
       this.netStick.rotation.x = Math.PI * 0.32;
@@ -820,7 +1505,7 @@
 
       const netBag = new THREE.Mesh(
         new THREE.ConeGeometry(0.44, 0.85, 12, 1, true),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, side: THREE.DoubleSide })
+        new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.62, side: THREE.DoubleSide })
       );
       netBag.position.set(0, 0.7, 1.9);
       netBag.rotation.x = Math.PI * 0.85;
@@ -832,6 +1517,167 @@
       this.playerGroup.add(this.playerRig);
       this.playerGroup.position.set(this.playerPos.x, 0.42, this.playerPos.z);
       this.scene.add(this.playerGroup);
+
+      this.refreshPlayerAvatar();
+    },
+
+    refreshPlayerAvatar() {
+      if (!this.playerAvatarGroup) return;
+      while (this.playerAvatarGroup.children.length > 0) {
+        this.playerAvatarGroup.remove(this.playerAvatarGroup.children[0]);
+      }
+
+      const av = (this.state && this.state.avatar) || {};
+      const opts = MMI.CONFIG.AVATAR_OPTIONS || {};
+      const hairOpt = (opts.hairColors || []).find((x) => x.id === av.hairId) || { three: 0x5a3d2b };
+      const shirtOpt = (opts.shirtColors || []).find((x) => x.id === av.shirtId) || { three: 0x3b9c79 };
+      const hatOpt = (opts.hatColors || []).find((x) => x.id === av.hatColorId) || { three: 0xf27f5c };
+      const bagOpt = (opts.bagColors || []).find((x) => x.id === av.bagColorId) || { three: 0xc78a4b };
+      const hatStyle = av.hatStyle || 'cap';
+
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xffe2c6, roughness: 0.72 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: hairOpt.three, roughness: 0.8 });
+      const shirtMat = new THREE.MeshStandardMaterial({ color: shirtOpt.three, roughness: 0.7 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x455870, roughness: 0.82 });
+      const shoeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65 });
+      const hatMat = new THREE.MeshStandardMaterial({ color: hatOpt.three, roughness: 0.68 });
+      const bagMat = new THREE.MeshStandardMaterial({ color: bagOpt.three, roughness: 0.78 });
+
+      // 両足（ピボット付き＋スニーカー）
+      const makeLeg = (xOff) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(xOff, 0.52, 0);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.11, 0.42, 10), pantsMat);
+        leg.position.y = -0.2;
+        leg.castShadow = true;
+        pivot.add(leg);
+        const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), shoeMat);
+        shoe.scale.set(0.95, 0.62, 1.38);
+        shoe.position.set(0, -0.42, 0.06);
+        pivot.add(shoe);
+        return pivot;
+      };
+      this.legL = makeLeg(-0.19);
+      this.legR = makeLeg(0.19);
+      this.playerAvatarGroup.add(this.legL);
+      this.playerAvatarGroup.add(this.legR);
+
+      // 胴体（えり＆ボタンつきパーカー）
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, 0.76, 16), shirtMat);
+      body.position.y = 0.88;
+      body.castShadow = true;
+      this.playerAvatarGroup.add(body);
+
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.075, 8, 16), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+      collar.rotation.x = Math.PI / 2;
+      collar.position.y = 1.24;
+      this.playerAvatarGroup.add(collar);
+
+      // 背中のリュック
+      const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.52, 0.24), bagMat);
+      backpack.position.set(0, 0.92, -0.36);
+      backpack.castShadow = true;
+      this.playerAvatarGroup.add(backpack);
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.08), new THREE.MeshStandardMaterial({ color: 0xf7e3be }));
+      pocket.position.set(0, 0.82, -0.48);
+      this.playerAvatarGroup.add(pocket);
+
+      // 両腕（歩くときにスイング！）
+      const makeArm = (xOff) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(xOff, 1.15, 0);
+        const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.09, 0.36, 8), shirtMat);
+        sleeve.position.y = -0.18;
+        sleeve.castShadow = true;
+        pivot.add(sleeve);
+        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.105, 8, 8), skinMat);
+        hand.position.y = -0.38;
+        pivot.add(hand);
+        return pivot;
+      };
+      this.armL = makeArm(-0.42);
+      this.armR = makeArm(0.42);
+      this.playerAvatarGroup.add(this.armL);
+      this.playerAvatarGroup.add(this.armR);
+
+      // 頭＆髪型（後ろ髪・サイド・前髪）
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.52, 18, 16), skinMat);
+      head.position.y = 1.66;
+      head.castShadow = true;
+      this.playerAvatarGroup.add(head);
+
+      const backHair = new THREE.Mesh(new THREE.SphereGeometry(0.555, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
+      backHair.position.set(0, 1.70, -0.05);
+      backHair.rotation.x = -0.25;
+      backHair.castShadow = true;
+      this.playerAvatarGroup.add(backHair);
+
+      // 前髪の毛束
+      [-0.22, 0, 0.22].forEach((bx, idx) => {
+        const bang = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), hairMat);
+        bang.scale.set(1.0, 0.72, 0.6);
+        bang.position.set(bx, 1.92 - (idx === 1 ? 0.02 : 0.05), 0.42);
+        this.playerAvatarGroup.add(bang);
+      });
+
+      // 目（ハイライト入り）＆ほっぺ＆笑顔
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x262f3b });
+      const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const cheekMat = new THREE.MeshStandardMaterial({ color: 0xff9eb2 });
+      [-0.18, 0.18].forEach((ex) => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 8), eyeMat);
+        eye.position.set(ex, 1.63, 0.47);
+        this.playerAvatarGroup.add(eye);
+        const catchLight = new THREE.Mesh(new THREE.SphereGeometry(0.026, 6, 6), whiteMat);
+        catchLight.position.set(ex - 0.022, 1.655, 0.53);
+        this.playerAvatarGroup.add(catchLight);
+        const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), cheekMat);
+        cheek.scale.set(1.2, 0.7, 0.5);
+        cheek.position.set(ex * 1.55, 1.52, 0.45);
+        this.playerAvatarGroup.add(cheek);
+      });
+      const smile = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.018, 6, 12, Math.PI), new THREE.MeshStandardMaterial({ color: 0x9b5a46 }));
+      smile.rotation.z = Math.PI;
+      smile.position.set(0, 1.49, 0.5);
+      this.playerAvatarGroup.add(smile);
+
+      // 帽子バリエーション
+      if (hatStyle === 'cap') {
+        const crown = new THREE.Mesh(new THREE.SphereGeometry(0.56, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), hatMat);
+        crown.position.y = 1.76;
+        crown.castShadow = true;
+        this.playerAvatarGroup.add(crown);
+        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.64, 0.07, 16), hatMat);
+        brim.position.set(0, 1.77, 0.18);
+        this.playerAvatarGroup.add(brim);
+      } else if (hatStyle === 'straw') {
+        const strawMat = new THREE.MeshStandardMaterial({ color: 0xf4d484, roughness: 0.85 });
+        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.86, 0.07, 20), strawMat);
+        brim.position.y = 1.84;
+        this.playerAvatarGroup.add(brim);
+        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.54, 0.34, 16), strawMat);
+        crown.position.y = 2.02;
+        crown.castShadow = true;
+        this.playerAvatarGroup.add(crown);
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.54, 0.1, 16), hatMat);
+        band.position.y = 1.92;
+        this.playerAvatarGroup.add(band);
+      } else if (hatStyle === 'beret') {
+        const beret = new THREE.Mesh(new THREE.SphereGeometry(0.58, 16, 12), hatMat);
+        beret.scale.set(1.08, 0.42, 1.05);
+        beret.position.set(0.06, 2.06, -0.02);
+        beret.rotation.z = -0.18;
+        beret.castShadow = true;
+        this.playerAvatarGroup.add(beret);
+      } else if (hatStyle === 'ribbon') {
+        [-0.14, 0.14].forEach((rx) => {
+          const loop = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), hatMat);
+          loop.scale.set(1.2, 0.75, 0.5);
+          loop.position.set(0.28 + rx, 2.1, 0.08);
+          loop.rotation.z = rx < 0 ? 0.25 : -0.25;
+          this.playerAvatarGroup.add(loop);
+        });
+      }
     },
 
     buildBobberAndLine() {
@@ -859,7 +1705,6 @@
       this.bobberGroup.visible = false;
       this.scene.add(this.bobberGroup);
 
-      // 釣り糸
       const lineGeo = new THREE.BufferGeometry().setFromPoints([
         new THREE.Vector3(0, 0, 0),
         new THREE.Vector3(0, 0, 0)
@@ -872,11 +1717,20 @@
       this.scene.add(this.fishLine);
     },
 
+    syncLandmarks() {
+      if (!this.state) return;
+      const foundStrengthIds = new Set((this.state.zukanPages || []).map((p) => p.strengthId));
+      (MMI.CONFIG.ISLAND_LANDMARKS || []).forEach((lm) => {
+        const g = this.landmarkGroups[lm.id];
+        if (g) g.visible = foundStrengthIds.has(lm.strengthId);
+      });
+    },
+
     syncUnlocksAndTheme() {
       if (!this.state || !this.scene) return;
       const slot = MMI.Storage.getCurrentTimeSlot(this.state);
       this.scene.background = new THREE.Color(slot.skyHex);
-      this.scene.fog = new THREE.Fog(slot.fogHex, 46, 115);
+      this.scene.fog = new THREE.Fog(slot.fogHex, 48, 120);
       if (this.sunLight) {
         this.sunLight.color.setHex(slot.sunHex);
         this.sunLight.intensity = slot.sunIntensity;
@@ -884,9 +1738,17 @@
       if (this.hemiLight) {
         this.hemiLight.intensity = slot.hemiIntensity;
       }
-      if (this.fireflyGroup) {
-        this.fireflyGroup.visible = slot.id === 'night';
-      }
+      const isNight = slot.id === 'night';
+      const isWarmLit = slot.id === 'evening' || isNight;
+      if (this.fireflyGroup) this.fireflyGroup.visible = isNight;
+      if (this.starGroup) this.starGroup.visible = isNight;
+
+      this.lanternGlows.forEach((m) => {
+        if (m.material) m.material.emissiveIntensity = isWarmLit ? 1.15 : 0.15;
+      });
+      this.windowGlows.forEach((m) => {
+        if (m.material) m.material.emissiveIntensity = isWarmLit ? 0.95 : 0.12;
+      });
 
       const hasBridge = MMI.Storage.hasUnlock(this.state, 'east_bridge');
       const hasGrove = MMI.Storage.hasUnlock(this.state, 'north_grove');
@@ -899,7 +1761,6 @@
       if (this.groveGroup) this.groveGroup.visible = hasGrove;
       if (this.groveBlockGroup) this.groveBlockGroup.visible = !hasGrove;
 
-      // 道具の3D見た目アップグレード
       if (this.rodStick) {
         this.rodStick.material.color.setHex(hasMaster ? 0xf5b82e : hasRod2 ? 0x2b8cd6 : 0x9b6238);
       }
@@ -909,16 +1770,16 @@
         this.netRim.scale.set(sc, sc, sc);
       }
 
+      this.syncLandmarks();
+      this.syncGardenPlots();
       this.updateEquippedToolVisual();
     },
 
-    // ---- 生き物（3D虫）のスポーン＆更新（魚影は表示しない！） ----
     spawnInitialWildlife() {
       for (let i = 0; i < 6; i++) this.spawnBug(false);
     },
 
     refreshWildlifeForTime() {
-      // 時間帯が変わったら一部の虫を入れ替え、木のりんご状態もリセット
       this.treeSpots.forEach((ts) => {
         ts.droppedAppleThisSlot = false;
         ts.cooldown = 0;
@@ -928,11 +1789,13 @@
         this.scene.remove(b.mesh);
       }
       for (let i = 0; i < 3; i++) this.spawnBug(false);
+      // 時間帯が変わったらたからスポットも補充
+      if (this.treasureSpots.every((s) => s.dug)) {
+        this.spawnTreasureSpots();
+      }
     },
 
-    spawnFish() {
-      // 魚影は出さない仕様（互換用no-op）
-    },
+    spawnFish() {},
 
     updateEquippedToolVisual() {
       const tool = (this.state && this.state.equippedTool) || 'rod';
@@ -941,9 +1804,7 @@
     },
 
     setEquippedTool(tool) {
-      if (this.fishing.phase !== 'idle') {
-        this.cancelFishing();
-      }
+      if (this.fishing.phase !== 'idle') this.cancelFishing();
       this.state.equippedTool = tool;
       MMI.Storage.saveState(this.state);
       this.updateEquippedToolVisual();
@@ -973,7 +1834,6 @@
       return this.sneakToggle || Boolean(this.keys.shift) || gentleStick;
     },
 
-    // ---- 初期虫スポーンは上で定義済み ----
     getRareBoosts() {
       const hasMaster = MMI.Storage.hasUnlock(this.state, 'master_gear');
       const hasRod2 = MMI.Storage.hasUnlock(this.state, 'rod_lv2');
@@ -1048,7 +1908,6 @@
         group.add(shell);
       }
 
-      // レア虫にはキラッと光る輪っか
       if (spec.rarity !== 'normal') {
         const aura = new THREE.Mesh(
           new THREE.RingGeometry(0.36, 0.48, 16),
@@ -1075,23 +1934,18 @@
         homeX: bx,
         homeY: by,
         homeZ: bz,
-        alert: 0, // 0..100 (100で逃げる！)
+        alert: 0,
         phase: Math.random() * 10
       });
     },
 
-    // ---- 地形の歩行可能チェック ----
     isWalkable(x, z) {
-      // 本島（砂浜含む）
-      if (Math.hypot(x, z) <= 14.9) return true;
-      // 南のさんばし
-      if (Math.abs(x) <= 1.5 && z >= 13.0 && z <= 19.3) return true;
-      // ひがしの橋＆ひみつの岬（解放後）
+      if (Math.hypot(x, z) <= 15.1) return true;
+      if (Math.abs(x) <= 1.6 && z >= 13.0 && z <= 19.3) return true;
       if (MMI.Storage.hasUnlock(this.state, 'east_bridge')) {
         if (x >= 12.2 && x <= 19.2 && z >= 0.8 && z <= 3.2) return true;
         if (Math.hypot(x - 24.5, z - 2.0) <= 6.7) return true;
       }
-      // きたの坂道＆きらめきの大樹（解放後）
       if (MMI.Storage.hasUnlock(this.state, 'north_grove')) {
         if (Math.abs(x) <= 1.7 && z <= -12.0 && z >= -18.2) return true;
         if (Math.hypot(x, z + 23.5) <= 6.8) return true;
@@ -1099,7 +1953,6 @@
       return false;
     },
 
-    // ---- 入力バインド ----
     bindInputs() {
       if (this._bound) return;
       this._bound = true;
@@ -1108,7 +1961,6 @@
       this._mouse = new THREE.Vector2();
       this._groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.4);
 
-      // 釣り中（ヒット・ファイト）はタッチの瞬間に即反応させて連打を超快適にする
       this.container.addEventListener('pointerdown', (e) => {
         if (this.callbacks.isModalOpen && this.callbacks.isModalOpen()) return;
         if (!this.renderer || e.target !== this.renderer.domElement) return;
@@ -1128,7 +1980,6 @@
         this._mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
         this._raycaster.setFromCamera(this._mouse, this.camera);
 
-        // 釣り中ならクリック／タップでアクション（引き上げ／連打）
         if (this.fishing.phase !== 'idle') {
           this.handlePrimaryAction();
           return;
@@ -1136,23 +1987,47 @@
 
         const hit = new THREE.Vector3();
         if (this._raycaster.ray.intersectPlane(this._groundPlane, hit)) {
-          // もしホー博士のおうち付近をクリックしたら、そこへ歩く
-          if (Math.hypot(hit.x, hit.z + 4.6) < 3.0) {
-            this.moveTarget = { x: 0.8, z: -1.4, onArrive: () => this.callbacks.onOpenOwl && this.callbacks.onOpenOwl() };
-            this.showDestRing(0.8, -1.4);
+          // ホー博士のおうち
+          if (Math.hypot(hit.x, hit.z + 4.8) < 3.0) {
+            this.moveTarget = { x: 0.8, z: -1.6, onArrive: () => this.callbacks.onOpenOwl && this.callbacks.onOpenOwl() };
+            this.showDestRing(0.8, -1.6);
             return;
           }
-          // 作業台付近をクリックしたらそこへ歩く
-          if (Math.hypot(hit.x - 6.6, hit.z + 2.6) < 2.2) {
+          // にじいろマーケット（おみせ）
+          if (Math.hypot(hit.x + 8.0, hit.z + 4.6) < 2.6) {
+            this.moveTarget = { x: -6.4, z: -2.4, onArrive: () => this.callbacks.onOpenShop && this.callbacks.onOpenShop() };
+            this.showDestRing(-6.4, -2.4);
+            return;
+          }
+          // 花壇エリア
+          if (hit.x >= -6.8 && hit.x <= -1.2 && Math.abs(hit.z - 6.4) < 1.5) {
+            this.moveTarget = { x: -4.0, z: 4.8, onArrive: () => this.callbacks.onOpenGarden && this.callbacks.onOpenGarden() };
+            this.showDestRing(-4.0, 4.8);
+            return;
+          }
+          // 作業台
+          if (Math.hypot(hit.x - 6.8, hit.z + 2.8) < 2.2) {
             this.moveTarget = { x: 6.4, z: -0.6, onArrive: () => this.callbacks.onOpenUnlocks && this.callbacks.onOpenUnlocks() };
             this.showDestRing(6.4, -0.6);
             return;
           }
-          // 住人をクリックしたらそこへ歩いて話しかける
+          // たからスポット
+          for (const sp of this.treasureSpots) {
+            if (!sp.dug && Math.hypot(hit.x - sp.x, hit.z - sp.z) < 1.6) {
+              this.moveTarget = {
+                x: sp.x,
+                z: this.isWalkable(sp.x, sp.z + 1.1) ? sp.z + 1.1 : sp.z,
+                onArrive: () => this.digTreasureSpot(sp)
+              };
+              this.showDestRing(this.moveTarget.x, this.moveTarget.z);
+              return;
+            }
+          }
+          // 住人
           for (const rm of this.residentMeshes) {
             const rx = rm.res.pos.x;
             const rz = rm.res.pos.z;
-            if (Math.hypot(hit.x - rx, hit.z - rz) < 1.9) {
+            if (Math.hypot(hit.x - rx, hit.z - rz) < 1.8) {
               const targetZ = rz + 1.5;
               this.moveTarget = {
                 x: rx,
@@ -1163,7 +2038,7 @@
               return;
             }
           }
-          // 海（魚影方向）をクリック＆釣りざお装備＆主人公が水辺にいるならそのままキャスト！
+          // 水辺クリックでそのまま釣り開始
           if (!this.isWalkable(hit.x, hit.z) && this.state.equippedTool === 'rod') {
             const distToHit = Math.hypot(hit.x - this.playerPos.x, hit.z - this.playerPos.z);
             if (distToHit < 9.5) {
@@ -1243,46 +2118,44 @@
       this.destRing.visible = true;
     },
 
-    // ---- メインアクション（Space / アクションボタン） ----
+    digTreasureSpot(spot) {
+      if (!spot || spot.dug) return;
+      spot.dug = true;
+      spot.mesh.visible = false;
+      this.spawnSplash(spot.x, 0.7, spot.z, 14);
+      MMI.Sfx.catchRare();
+      if (this.callbacks.onTreasureFound) {
+        this.callbacks.onTreasureFound();
+      }
+    },
+
     handlePrimaryAction() {
-      // 1. 釣り中の処理
       if (this.fishing.phase !== 'idle') {
         this.handleFishingInput();
         return;
       }
 
-      // 2. 近くにホー博士・作業台があれば優先して開く（ただし道具を持って虫や水辺を狙っているときは道具優先）
-      if (this.nearbyInteract && this.nearbyInteract.type === 'owl') {
-        this.callbacks.onOpenOwl && this.callbacks.onOpenOwl();
-        return;
-      }
-      if (this.nearbyInteract && this.nearbyInteract.type === 'workbench') {
-        this.callbacks.onOpenUnlocks && this.callbacks.onOpenUnlocks();
-        return;
-      }
-      if (this.nearbyInteract && this.nearbyInteract.type === 'resident') {
-        this.callbacks.onOpenResident && this.callbacks.onOpenResident(this.nearbyInteract.residentId);
-        return;
+      if (this.nearbyInteract) {
+        const ni = this.nearbyInteract;
+        if (ni.type === 'owl') { this.callbacks.onOpenOwl && this.callbacks.onOpenOwl(); return; }
+        if (ni.type === 'workbench') { this.callbacks.onOpenUnlocks && this.callbacks.onOpenUnlocks(); return; }
+        if (ni.type === 'shop') { this.callbacks.onOpenShop && this.callbacks.onOpenShop(); return; }
+        if (ni.type === 'garden') { this.callbacks.onOpenGarden && this.callbacks.onOpenGarden(); return; }
+        if (ni.type === 'treasure') { this.digTreasureSpot(ni.spot); return; }
+        if (ni.type === 'resident') { this.callbacks.onOpenResident && this.callbacks.onOpenResident(ni.residentId); return; }
       }
 
-      // 3. 装備している道具のアクション
       const tool = this.state.equippedTool || 'rod';
-      if (tool === 'rod') {
-        this.startFishingCast();
-      } else if (tool === 'net') {
-        this.swingNet();
-      } else {
-        this.shakeNearestTree();
-      }
+      if (tool === 'rod') this.startFishingCast();
+      else if (tool === 'net') this.swingNet();
+      else this.shakeNearestTree();
     },
 
-    // ---- まきエサ（海なら次の1投でレア魚が寄ってくる！森ならレア虫が飛んでくる！） ----
     useBait() {
       if ((this.state.baitCount || 0) <= 0) {
-        this.notifyStatus('🪱 まきエサがないよ！「🔨 できることをふやす」で15コインで買えるよ。');
+        this.notifyStatus('🪱 まきエサがないよ！おみせや作業台で15コインで買えるよ。');
         return false;
       }
-
       const fx = this.playerPos.x + Math.sin(this.playerYaw) * 4.2;
       const fz = this.playerPos.z + Math.cos(this.playerYaw) * 4.2;
       const isWater = !this.isWalkable(fx, fz);
@@ -1295,73 +2168,65 @@
       if (isWater) {
         this.baitActiveOnWater = true;
         this.spawnSplash(fx, -0.25, fz, 16);
-        this.notifyStatus('🪱 海にまきエサをまいたよ！つぎにウキを投げると ✨レア以上の魚 が寄ってきやすいよ！');
+        this.notifyStatus('🪱 海にまきエサをまいたよ！つぎの1投でレア以上の魚が寄ってきやすいよ。');
       } else {
         const bx = this.playerPos.x + Math.sin(this.playerYaw) * 3.0;
         const bz = this.playerPos.z + Math.cos(this.playerYaw) * 3.0;
         const onGrove = this.playerPos.z < -15;
         this.spawnBug(onGrove, { x: bx, z: bz }, true);
-        this.notifyStatus('🪱 あまいミツをまいたよ！近くに ✨レア虫 が飛んできた！そーっと近づこう！');
+        this.notifyStatus('🪱 あまいミツをまいたよ！近くにレア虫が飛んできたから、そーっと近づこう。');
       }
       return true;
     },
 
-    // ---- 木ゆらしアクション（手ぶらで木をゆらすとコインやりんご・レア虫が落ちてくる！） ----
     shakeNearestTree() {
       let targetTree = null;
       let minDist = 3.2;
       for (const t of this.treeSpots) {
         const d = Math.hypot(t.x - this.playerPos.x, t.z - this.playerPos.z);
-        if (d < minDist) {
-          minDist = d;
-          targetTree = t;
-        }
+        if (d < minDist) { minDist = d; targetTree = t; }
       }
-
       if (!targetTree) {
-        this.notifyStatus('🌳 木のすぐそばで「Space」を押すと木をゆらせるよ！釣りや虫取りは道具を切り替えてね。');
+        this.notifyStatus('🌳 木のそばでアクションボタンを押すと木をゆらせるよ！');
         return;
       }
-
       if (targetTree.cooldown > 0) {
-        this.notifyStatus('🌳 この木はいまゆらしたばかりだよ。ほかの木をゆらしてみよう！');
+        this.notifyStatus('🌳 この木はゆらしたばかりだよ。ほかの木をゆらしてみよう。');
         return;
       }
-
       if (!MMI.Storage.consumeStamina(this.state, 6)) {
-        this.notifyStatus('😮‍💨 たいりょくが たりないよ！🍎りんごを たべるか、🏕️ひとやすみ しよう！');
+        this.notifyStatus('😮‍💨 たいりょくが足りないよ！りんごを食べるか、夜に休んで回復しよう。');
         if (this.callbacks.onStaminaLow) this.callbacks.onStaminaLow();
         return;
       }
 
       targetTree.shakeTimer = 0.5;
-      targetTree.cooldown = 45; // 同じ木はしばらくゆらせない（りんごの乱獲防止）
+      targetTree.cooldown = 45;
       this.state.stats.treeShakes = (this.state.stats.treeShakes || 0) + 1;
       MMI.Sfx.swingNet();
 
       const roll = Math.random();
-      if (roll < 0.25 && !targetTree.droppedAppleThisSlot) {
+      if (roll < 0.28 && !targetTree.droppedAppleThisSlot) {
         targetTree.droppedAppleThisSlot = true;
         this.state.apples = (this.state.apples || 0) + 1;
         MMI.Storage.saveState(this.state);
         MMI.Sfx.catchNormal();
-        this.notifyStatus('🍎 ガサガサッ！貴重な「回復りんご（+1個）」が落ちてきたよ！大事に使おう。');
+        this.notifyStatus('🍎 ガサガサッ！回復りんご（+1個）が落ちてきたよ！');
         if (this.callbacks.onTreeReward) this.callbacks.onTreeReward(0);
-      } else if (roll < 0.60) {
+      } else if (roll < 0.65) {
         const bx = targetTree.x + (this.playerPos.x >= targetTree.x ? 1.5 : -1.5);
         const bz = targetTree.z + 1.4;
         this.spawnBug(targetTree.area === 'grove', { x: bx, z: bz }, Math.random() < 0.45);
         MMI.Storage.saveState(this.state);
-        this.notifyStatus('🪲 ガサガサッ！木から虫が落ちてきたよ！すぐ「🥅 虫あみ」に変えてそーっと捕まえよう！');
+        this.notifyStatus('🪲 木から虫が出てきたよ！虫あみに切り替えてそーっと捕まえよう。');
         if (this.callbacks.onTreeReward) this.callbacks.onTreeReward(0);
       } else {
         MMI.Storage.saveState(this.state);
-        this.notifyStatus('🍃 ガサガサッ…葉っぱが落ちただけで、なにも落ちてこなかったよ。');
+        this.notifyStatus('🍃 葉っぱがひらひら落ちてきたよ。また別の木も試してみよう。');
         if (this.callbacks.onTreeReward) this.callbacks.onTreeReward(0);
       }
     },
 
-    // ---- 本物の釣りロジック ----
     startFishingCast() {
       const forwardX = Math.sin(this.playerYaw);
       const forwardZ = Math.cos(this.playerYaw);
@@ -1369,12 +2234,12 @@
       const castZ = this.playerPos.z + forwardZ * 4.4;
 
       if (this.isWalkable(castX, castZ)) {
-        this.notifyStatus('🌊 海やさんばしのほうを向いて「🎣 投げる」を押してね！');
+        this.notifyStatus('🌊 海やさんばしのほうを向いてウキを投げてみてね！');
         return;
       }
 
       if (!MMI.Storage.consumeStamina(this.state, 10)) {
-        this.notifyStatus('😮‍💨 たいりょくが たりないよ！🍎りんごを たべるか、🏕️ひとやすみ して元気を回復しよう！');
+        this.notifyStatus('😮‍💨 たいりょくが足りないよ！りんごを食べるか、夜にぐっすり休もう。');
         if (this.callbacks.onStaminaLow) this.callbacks.onStaminaLow();
         return;
       }
@@ -1383,7 +2248,6 @@
       this.moveTarget = null;
       if (this.destRing) this.destRing.visible = false;
 
-      // 魚影は見えない！場所（本島 or ひみつの岬）・時間帯・まきエサ・道具から裏側で魚を抽選
       const onCape = this.playerPos.x > 16.5 && MMI.Storage.hasUnlock(this.state, 'east_bridge');
       const pool = MMI.CONFIG.FISH_POOL.filter((f) => (onCape ? true : f.area === 'any'));
       const boosts = this.getRareBoosts();
@@ -1392,19 +2256,17 @@
       this.baitActiveOnWater = false;
 
       const spec = pickWeighted(pool, boosts.fishRare, boosts.fishSuper, timeId, forceRare);
-      // 約30%は魚がなかなか寄ってこない「静かな時間（ボウズ）」あり！（まきエサ時は必ず来る）
-      const isEmptySpot = !forceRare && Math.random() < 0.30;
+      const isEmptySpot = !forceRare && Math.random() < 0.25;
 
-      // 本物の釣りらしいじっくり待ち時間（大物・レアほど長く静かに待つ！）
       const initialWait = forceRare
-        ? randRange(3.2, 5.5)
+        ? randRange(3.0, 5.2)
         : isEmptySpot
-          ? randRange(15.0, 22.0) // かなり待っても静かな時間（場所を変える判断も大事！）
+          ? randRange(14.0, 20.0)
           : spec.rarity === 'super_rare'
-            ? randRange(10.5, 17.5)
+            ? randRange(9.5, 16.0)
             : spec.rarity === 'rare'
-              ? randRange(7.5, 13.5)
-              : randRange(4.8, 9.8);
+              ? randRange(7.0, 12.5)
+              : randRange(4.5, 9.0);
 
       this.state.stats.fishAttempts += 1;
       MMI.Storage.saveState(this.state);
@@ -1430,7 +2292,7 @@
       this.fishLine.visible = true;
       this.spawnSplash(castX, -0.3, castZ, 8);
 
-      this.notifyStatus('🌊 ウキを投げたよ！海の下に何がひそんでいるかな…？焦らず「ドボン！」を待ってみよう！');
+      this.notifyStatus('🌊 ウキを投げたよ！焦らず「ドボン！」と沈む瞬間を待ってみよう。');
       this.emitHud();
     },
 
@@ -1446,10 +2308,10 @@
           this.state.stats.fishEarlyPulls += 1;
           MMI.Storage.resetCombo(this.state);
           MMI.Sfx.escape();
-          this.notifyStatus(`💦 あっ、早すぎた！（${waited}秒待ったよ）ウキが「ドボン！」と沈むまで待つと釣れるよ`);
+          this.notifyStatus(`💦 早すぎたみたい（${waited}秒待機）。ウキが大きく沈むまで待つと釣れるよ。`);
         } else {
           this.state.stats.earlyAbandons = (this.state.stats.earlyAbandons || 0) + 1;
-          this.notifyStatus(`🎣 ${waited}秒待って引き上げたよ。もう少しじっくり待つか、別の海辺で試してみよう！`);
+          this.notifyStatus(`🎣 ${waited}秒待って引き上げたよ。別の海辺で試してみるのもいいね。`);
         }
         MMI.Storage.saveState(this.state);
         this.cancelFishing();
@@ -1457,7 +2319,6 @@
       }
 
       if (f.phase === 'biting') {
-        // ナイスタイミング！ファイト開始！
         MMI.Sfx.bite();
         f.phase = 'fighting';
         f.progress = 34;
@@ -1465,7 +2326,7 @@
         f.thrashing = false;
         f.thrashTimer = randRange(0.7, 1.3);
         this.spawnSplash(f.bobberPos.x, -0.25, f.bobberPos.z, 14);
-        this.notifyStatus('🔥 ヒット！！暴れてないときに連打でひっぱろう（赤いときに引きすぎると糸が切れるよ！）');
+        this.notifyStatus('🔥 ヒット！暴れていないときに連打で引きよせよう！');
         this.emitHud();
         return;
       }
@@ -1484,7 +2345,7 @@
         this.spawnSplash(f.bobberPos.x, -0.28, f.bobberPos.z, 4);
 
         if (f.tension >= 100) {
-          this.failFishing('💥 バチン！魚が暴れているときに引きすぎて糸が切れちゃった…！');
+          this.failFishing('💥 魚が暴れているときに引きすぎて糸が切れてしまったよ…！');
         } else if (f.progress >= 100) {
           this.succeedFishing();
         }
@@ -1496,7 +2357,6 @@
       const f = this.fishing;
       if (f.phase === 'idle') return;
 
-      // 釣り糸を竿先→ウキへつなぐ
       const rodTip = new THREE.Vector3(0, 1.3, 1.65);
       this.handPivot.localToWorld(rodTip);
       const bobPos = this.bobberGroup.position;
@@ -1515,7 +2375,7 @@
             this.state.stats.totalWaitSec = Number(((this.state.stats.totalWaitSec || 0) + waited).toFixed(1));
             this.state.stats.longestWaitSec = Math.max(this.state.stats.longestWaitSec || 0, waited);
             MMI.Storage.saveState(this.state);
-            this.notifyStatus(`🌊 ${waited}秒じっくり待ったけど、ここは静かだったみたい…別の海辺に投げてみよう！`);
+            this.notifyStatus(`🌊 ${waited}秒待ったけれど、ここは静かだったみたい。別の海辺に投げてみよう。`);
             this.cancelFishing();
             return;
           }
@@ -1526,9 +2386,8 @@
             MMI.Sfx.nibble();
             this.bobberGroup.position.y = -0.48;
             this.spawnSplash(f.bobberPos.x, -0.32, f.bobberPos.z, 5);
-            this.notifyStatus('🫧 チョン…（なにかがウキをつついた！まだフェイクかも…！）');
+            this.notifyStatus('🫧 チョン…（少し揺れたよ、まだ待ってみて！）');
           } else {
-            // 本命のドボン！
             f.phase = 'biting';
             const hasRod2 = MMI.Storage.hasUnlock(this.state, 'rod_lv2');
             const hasMaster = MMI.Storage.hasUnlock(this.state, 'master_gear');
@@ -1537,7 +2396,7 @@
             MMI.Sfx.bite();
             this.bobberGroup.position.y = -0.72;
             this.spawnSplash(f.bobberPos.x, -0.25, f.bobberPos.z, 16);
-            this.notifyStatus('❗ ドボンッ！！いま「ひっぱる！」（Space）を押して！！');
+            this.notifyStatus('❗ ドボンッ！いま「ひっぱる！」を押して！');
             this.emitHud();
           }
         }
@@ -1551,9 +2410,7 @@
       } else if (f.phase === 'biting') {
         this.bobberGroup.position.y = -0.68 + Math.sin(performance.now() * 0.04) * 0.08;
         f.biteWindow -= dt;
-        if (f.biteWindow <= 0) {
-          this.failFishing('💦 あっ、タイミングを逃して魚が逃げちゃった！');
-        }
+        if (f.biteWindow <= 0) this.failFishing('💦 タイミングを逃して魚が逃げてしまったよ！');
       } else if (f.phase === 'fighting') {
         const spec = f.targetFish.spec;
         const hasRod2 = MMI.Storage.hasUnlock(this.state, 'rod_lv2');
@@ -1575,9 +2432,7 @@
         this.bobberGroup.position.x = f.bobberPos.x + Math.sin(performance.now() * 0.03) * (f.thrashing ? 0.45 : 0.14);
         this.bobberGroup.position.y = -0.52;
 
-        if (f.progress <= 0) {
-          this.failFishing('💦 力が強すぎて引き込まれ、逃げられちゃった…！');
-        }
+        if (f.progress <= 0) this.failFishing('💦 力が強くて逃げられてしまったよ…！');
         this.emitHud();
       }
     },
@@ -1589,10 +2444,9 @@
       MMI.Storage.saveState(this.state);
       MMI.Sfx.escape();
       const rareSuffix = fish && fish.spec.rarity !== 'normal'
-        ? `（逃げた影：${MMI.CONFIG.RARITY_META[fish.spec.rarity].badge}クラス！）`
+        ? `（逃げた魚：${MMI.CONFIG.RARITY_META[fish.spec.rarity].badge}クラス）`
         : '';
       this.notifyStatus(message + rareSuffix);
-      if (fish) this.removeAndRespawnFish(fish);
       this.cancelFishing();
     },
 
@@ -1602,9 +2456,7 @@
       const waited = Number((this.fishing.waitedSec || 0).toFixed(1));
       this.state.stats.totalWaitSec = Number(((this.state.stats.totalWaitSec || 0) + waited).toFixed(1));
       this.state.stats.longestWaitSec = Math.max(this.state.stats.longestWaitSec || 0, waited);
-      if (waited >= 3.5) {
-        this.state.stats.patientCatches = (this.state.stats.patientCatches || 0) + 1;
-      }
+      if (waited >= 3.5) this.state.stats.patientCatches = (this.state.stats.patientCatches || 0) + 1;
 
       const sizeCm = Number(randRange(spec.minCm, spec.maxCm).toFixed(1));
       const { isNew, isRecord } = MMI.Storage.recordFishCatch(this.state, spec, sizeCm);
@@ -1617,14 +2469,7 @@
       this.cancelFishing();
 
       if (this.callbacks.onCatchResult) {
-        this.callbacks.onCatchResult({
-          kind: 'fish',
-          spec,
-          sizeText: `${sizeCm} cm`,
-          waitedSec: waited,
-          isNew,
-          isRecord
-        });
+        this.callbacks.onCatchResult({ kind: 'fish', spec, sizeText: `${sizeCm} cm`, waitedSec: waited, isNew, isRecord });
       }
     },
 
@@ -1636,16 +2481,10 @@
       this.emitHud();
     },
 
-    removeAndRespawnFish() {
-      // 魚影なし仕様のためno-op
-    },
-
-    // ---- 本物の虫取りロジック（難易度アップ：そーっと接近＋シビアな間合いで網振り） ----
     swingNet() {
       if (this.netSwingTimer > 0) return;
-
       if (!MMI.Storage.consumeStamina(this.state, 10)) {
-        this.notifyStatus('😮‍💨 たいりょくが たりないよ！🍎りんごを たべるか、🏕️ひとやすみ して元気を回復しよう！');
+        this.notifyStatus('😮‍💨 たいりょくが足りないよ！りんごを食べるか、夜に休んで回復しよう。');
         if (this.callbacks.onStaminaLow) this.callbacks.onStaminaLow();
         return;
       }
@@ -1658,8 +2497,7 @@
 
       const hasNet2 = MMI.Storage.hasUnlock(this.state, 'net_lv2');
       const hasMaster = MMI.Storage.hasUnlock(this.state, 'master_gear');
-      // 虫取りを本格的に手応えある難易度へ（しっかり間合いを合わせないと空振り！）
-      const catchRadius = hasMaster ? 1.88 : hasNet2 ? 1.52 : 1.18;
+      const catchRadius = hasMaster ? 1.88 : hasNet2 ? 1.52 : 1.22;
 
       const fx = this.playerPos.x + Math.sin(this.playerYaw) * 1.95;
       const fz = this.playerPos.z + Math.cos(this.playerYaw) * 1.95;
@@ -1670,7 +2508,6 @@
       for (const b of this.bugs) {
         const d = Math.hypot(b.mesh.position.x - fx, b.mesh.position.z - fz);
         if (d <= catchRadius) {
-          // レア以上はそーっと近づいていないと直前でかわされることがある！
           if (b.spec.rarity !== 'normal' && !this.isSneaking() && Math.random() < 0.65) {
             spooked = b;
             break;
@@ -1678,9 +2515,7 @@
           caught = b;
           break;
         }
-        if (d <= catchRadius + 3.0) {
-          spooked = b;
-        }
+        if (d <= catchRadius + 3.0) spooked = b;
       }
 
       if (caught) {
@@ -1695,25 +2530,17 @@
 
         this.removeAndRespawnBug(caught);
         if (this.callbacks.onCatchResult) {
-          this.callbacks.onCatchResult({
-            kind: 'bug',
-            spec,
-            sizeText: `${sizeMm} mm`,
-            isNew,
-            isRecord,
-            usedSneak
-          });
+          this.callbacks.onCatchResult({ kind: 'bug', spec, sizeText: `${sizeMm} mm`, isNew, isRecord, usedSneak });
         }
       } else if (spooked) {
         this.state.stats.bugEscapes += 1;
         MMI.Storage.resetCombo(this.state);
         MMI.Storage.saveState(this.state);
         MMI.Sfx.escape();
-        const rareLabel = spooked.spec.rarity !== 'normal' ? `（${MMI.CONFIG.RARITY_META[spooked.spec.rarity].badge}だった！）` : '';
-        this.notifyStatus(`💨 あっ、空振りの音で「${spooked.spec.name}」が逃げちゃった！${rareLabel}`);
+        this.notifyStatus(`💨 空振りの音で「${spooked.spec.name}」が逃げちゃったよ！`);
         this.removeAndRespawnBug(spooked);
       } else {
-        this.notifyStatus('🥅 シュッ！木や花の虫に「🤫 そーっと」近づいて振ってみよう！');
+        this.notifyStatus('🥅 シュッ！木や花の虫に「そーっと」近づいて振ってみよう。');
       }
     },
 
@@ -1750,38 +2577,27 @@
 
     emitHud() {
       if (!this.callbacks.onHudUpdate) return;
-      // 一番近い虫の警戒度もHUDへ渡す
       let nearestBug = null;
       let minBugDist = 5.8;
       for (const b of this.bugs) {
         const d = Math.hypot(b.mesh.position.x - this.playerPos.x, b.mesh.position.z - this.playerPos.z);
-        if (d < minBugDist) {
-          minBugDist = d;
-          nearestBug = { bug: b, dist: d };
-        }
+        if (d < minBugDist) { minBugDist = d; nearestBug = { bug: b, dist: d }; }
       }
 
       this.callbacks.onHudUpdate({
         fishing: this.fishing,
         nearbyInteract: this.nearbyInteract,
         nearestBug: nearestBug
-          ? {
-              name: nearestBug.bug.spec.name,
-              rarity: nearestBug.bug.spec.rarity,
-              alert: Math.round(nearestBug.bug.alert),
-              dist: nearestBug.dist
-            }
+          ? { name: nearestBug.bug.spec.name, rarity: nearestBug.bug.spec.rarity, alert: Math.round(nearestBug.bug.alert), dist: nearestBug.dist }
           : null,
         sneaking: this.isSneaking()
       });
     },
 
-    // ---- メインアニメーションループ ----
     animate() {
       this._rafId = requestAnimationFrame(() => this.animate());
       const dt = Math.min(0.05, this.clock.getDelta());
       const t = this.clock.elapsedTime;
-
       const modalOpen = this.callbacks.isModalOpen && this.callbacks.isModalOpen();
 
       // 波のゆらぎ
@@ -1794,26 +2610,49 @@
         }
         pos.needsUpdate = true;
       }
+      if (this.foamRing) {
+        const s = 1 + Math.sin(t * 1.6) * 0.025;
+        this.foamRing.scale.set(s, s, 1);
+      }
 
-      // 雲・クリスタル・ホー博士のほのかな動き
+      // 雲・クリスタル・ランドマークのアニメーション
       this.cloudGroups.forEach((c, idx) => {
-        c.position.x += dt * (0.4 + idx * 0.08);
-        if (c.position.x > 46) c.position.x = -46;
+        c.position.x += dt * (0.35 + idx * 0.07);
+        if (c.position.x > 48) c.position.x = -48;
       });
       if (this.capeCrystal) {
         this.capeCrystal.rotation.y += dt * 1.1;
         this.capeCrystal.position.y = 1.5 + Math.sin(t * 2.2) * 0.2;
       }
-      if (this.owlMesh) {
-        this.owlMesh.position.y = Math.abs(Math.sin(t * 2.2)) * 0.08;
+      if (this.lighthouseBeam && this.landmarkGroups.lighthouse && this.landmarkGroups.lighthouse.visible) {
+        this.lighthouseBeam.rotation.y = t * 0.9;
       }
-      // 夜のホタルのふわふわ動き
+      if (this.fountainWater && this.landmarkGroups.fountain_plaza && this.landmarkGroups.fountain_plaza.visible) {
+        this.fountainWater.scale.y = 0.85 + Math.sin(t * 6) * 0.2;
+      }
+      if (this.owlMesh) {
+        this.owlMesh.position.y = 0.15 + Math.abs(Math.sin(t * 2.0)) * 0.06;
+        if (this.owlMesh.userData.wingL) {
+          this.owlMesh.userData.wingL.rotation.z = 0.22 + Math.sin(t * 3.0) * 0.08;
+          this.owlMesh.userData.wingR.rotation.z = -0.22 - Math.sin(t * 3.0) * 0.08;
+        }
+      }
       if (this.fireflyGroup && this.fireflyGroup.visible) {
         this.fireflyGroup.children.forEach((dot) => {
           dot.position.y = dot.userData.baseY + Math.sin(t * 2.2 + dot.userData.phase) * 0.35;
         });
       }
-      // ゆらした木のアニメーション＆クールダウン
+
+      // たからスポットのキラキラ回転
+      this.treasureSpots.forEach((sp, i) => {
+        if (!sp.dug && sp.star) {
+          sp.star.rotation.y = t * 2.4 + i;
+          sp.star.position.y = 0.62 + Math.sin(t * 3.2 + i) * 0.15;
+          sp.ring.scale.setScalar(1 + Math.sin(t * 3.5 + i) * 0.12);
+        }
+      });
+
+      // 木ゆらしアニメ
       this.treeSpots.forEach((ts) => {
         if (ts.cooldown > 0) ts.cooldown = Math.max(0, ts.cooldown - dt);
         if (ts.shakeTimer > 0 && ts.mesh) {
@@ -1823,7 +2662,7 @@
         }
       });
 
-      // 3D住人のアイドル動き＆主人公のほうを向く＋イベントマーカー回転
+      // 住人のアイドル動き＆しっぽ揺れ
       const doneMap = (this.state && this.state.residentEventsDone) || {};
       this.residentMeshes.forEach((rm, idx) => {
         const dx = this.playerPos.x - rm.res.pos.x;
@@ -1832,19 +2671,24 @@
         if (dist < 6.0) {
           rm.group.rotation.y = Math.atan2(dx, dz);
         } else {
-          rm.group.rotation.y = Math.sin(t * 0.6 + idx * 2) * 0.45;
+          rm.group.rotation.y = Math.sin(t * 0.6 + idx * 1.8) * 0.45;
+        }
+        if (rm.tail) rm.tail.rotation.z = Math.sin(t * 4.5 + idx) * 0.25;
+        if (rm.armL && rm.armR) {
+          rm.armL.rotation.x = Math.sin(t * 2.2 + idx) * 0.12;
+          rm.armR.rotation.x = -Math.sin(t * 2.2 + idx) * 0.12;
         }
         if (rm.marker) {
           const isDone = Boolean(doneMap[rm.res.id]);
           rm.marker.visible = !isDone;
           if (!isDone) {
             rm.marker.rotation.y = t * 2.2;
-            rm.marker.position.y = 2.52 + Math.sin(t * 3.2 + idx) * 0.14;
+            rm.marker.position.y = 2.68 + Math.sin(t * 3.2 + idx) * 0.14;
           }
         }
       });
 
-      // 水しぶきパーティクル更新
+      // パーティクル更新
       for (let i = this.splashParticles.length - 1; i >= 0; i--) {
         const p = this.splashParticles[i];
         p.life -= dt;
@@ -1865,7 +2709,6 @@
         this.updateNearbyInteract();
       }
 
-      // カメラを主人公に滑らかに追従（あつ森風のななめ見下ろし！縦画面では少し引いて見やすく）
       const isPortrait = this.camera && this.camera.aspect < 0.92;
       const camOffsetZ = isPortrait ? 18.8 : 15.5;
       const camHeight = isPortrait ? 17.0 : 14.2;
@@ -1880,21 +2723,21 @@
     },
 
     updatePlayerMovement(dt) {
-      // 網振りアニメーション
       if (this.netSwingTimer > 0) {
         this.netSwingTimer = Math.max(0, this.netSwingTimer - dt);
         const swingProg = 1 - this.netSwingTimer / 0.34;
         this.handPivot.rotation.x = Math.sin(swingProg * Math.PI) * 1.25;
       } else if (this.isSneaking() && this.state.equippedTool === 'net') {
-        // あつ森風のあみ構えポーズ！
         this.handPivot.rotation.x = -0.55;
       } else {
         this.handPivot.rotation.x = 0;
       }
 
       if (this.fishing.phase !== 'idle') {
-        this.legL.rotation.x = 0;
-        this.legR.rotation.x = 0;
+        if (this.legL) this.legL.rotation.x = 0;
+        if (this.legR) this.legR.rotation.x = 0;
+        if (this.armL) this.armL.rotation.x = 0;
+        if (this.armR) this.armR.rotation.x = -0.4;
         return;
       }
 
@@ -1922,14 +2765,9 @@
         dz /= len;
         const nx = this.playerPos.x + dx * speed * dt;
         const nz = this.playerPos.z + dz * speed * dt;
-        if (this.isWalkable(nx, nz)) {
-          this.playerPos.x = nx;
-          this.playerPos.z = nz;
-        } else if (this.isWalkable(nx, this.playerPos.z)) {
-          this.playerPos.x = nx;
-        } else if (this.isWalkable(this.playerPos.x, nz)) {
-          this.playerPos.z = nz;
-        }
+        if (this.isWalkable(nx, nz)) { this.playerPos.x = nx; this.playerPos.z = nz; }
+        else if (this.isWalkable(nx, this.playerPos.z)) { this.playerPos.x = nx; }
+        else if (this.isWalkable(this.playerPos.x, nz)) { this.playerPos.z = nz; }
         this.playerYaw = Math.atan2(dx, dz);
         moving = true;
       } else if (this.moveTarget) {
@@ -1963,8 +2801,10 @@
       if (moving) {
         this.stepPhase += dt * (sneaking ? 7 : 13);
         const swing = Math.sin(this.stepPhase) * (sneaking ? 0.28 : 0.6);
-        this.legL.rotation.x = swing;
-        this.legR.rotation.x = -swing;
+        if (this.legL) this.legL.rotation.x = swing;
+        if (this.legR) this.legR.rotation.x = -swing;
+        if (this.armL) this.armL.rotation.x = -swing * 0.8;
+        if (this.armR) this.armR.rotation.x = swing * 0.6;
         this.playerRig.position.y = Math.abs(Math.sin(this.stepPhase)) * (sneaking ? 0.05 : 0.14);
         this.playerRig.rotation.x = sneaking ? 0.16 : 0;
 
@@ -1974,26 +2814,16 @@
           this.stepSoundCooldown = 0.28;
         }
       } else {
-        this.legL.rotation.x = 0;
-        this.legR.rotation.x = 0;
+        if (this.legL) this.legL.rotation.x = 0;
+        if (this.legR) this.legR.rotation.x = 0;
+        if (this.armL) this.armL.rotation.x = 0;
+        if (this.armR) this.armR.rotation.x = 0;
         this.playerRig.position.y = 0;
         this.playerRig.rotation.x = sneaking ? 0.12 : 0;
       }
     },
 
     updateWildlife(dt, t) {
-      // 魚の影がゆらゆら泳ぐ
-      for (const f of this.fishes) {
-        if (this.fishing.targetFish === f) continue;
-        f.phase += dt * 0.9;
-        const nx = f.homeX + Math.cos(f.phase) * 1.4;
-        const nz = f.homeZ + Math.sin(f.phase * 1.2) * 1.1;
-        f.mesh.rotation.y = Math.atan2(nx - f.mesh.position.x, nz - f.mesh.position.z);
-        f.mesh.position.x = nx;
-        f.mesh.position.z = nz;
-      }
-
-      // 虫の動き＆警戒ロジック（普通に近づくと逃げる！）
       const hasNet2 = MMI.Storage.hasUnlock(this.state, 'net_lv2');
       const hasMaster = MMI.Storage.hasUnlock(this.state, 'master_gear');
       const stealthFactor = hasMaster ? 0.55 : hasNet2 ? 0.75 : 1.0;
@@ -2024,20 +2854,11 @@
         const alertRange = (b.spec.alertDist + 0.7) * stealthFactor;
 
         if (dist < alertRange) {
-          if (!sneaking && playerMoving) {
-            // 普通に歩くと足音ですぐ警戒MAXに！そーっと歩き必須！
-            b.alert += (108 + b.spec.spookRate * 95) * stealthFactor * dt;
-          } else if (sneaking && dist < 1.45) {
-            // そーっとでも近づきすぎると気づかれる
-            b.alert += 42 * b.spec.spookRate * dt;
-          } else if (sneaking && playerMoving) {
-            // そーっと歩きでもレア虫は少し警戒する
-            b.alert += (b.spec.rarity === 'normal' ? 4 : 16 * b.spec.spookRate) * stealthFactor * dt;
-          } else if (sneaking) {
-            b.alert = Math.max(0, b.alert - 16 * dt);
-          } else {
-            b.alert += 28 * b.spec.spookRate * dt;
-          }
+          if (!sneaking && playerMoving) b.alert += (108 + b.spec.spookRate * 95) * stealthFactor * dt;
+          else if (sneaking && dist < 1.45) b.alert += 42 * b.spec.spookRate * dt;
+          else if (sneaking && playerMoving) b.alert += (b.spec.rarity === 'normal' ? 4 : 16 * b.spec.spookRate) * stealthFactor * dt;
+          else if (sneaking) b.alert = Math.max(0, b.alert - 16 * dt);
+          else b.alert += 28 * b.spec.spookRate * dt;
         } else {
           b.alert = Math.max(0, b.alert - 32 * dt);
         }
@@ -2047,8 +2868,7 @@
           MMI.Storage.resetCombo(this.state);
           MMI.Storage.saveState(this.state);
           MMI.Sfx.escape();
-          const rareLabel = b.spec.rarity !== 'normal' ? `（${MMI.CONFIG.RARITY_META[b.spec.rarity].badge}だったのに…！）` : '';
-          this.notifyStatus(`💨 足音に気づかれて「${b.spec.name}」が逃げちゃった！「🤫 そーっと」で近づいてみよう${rareLabel}`);
+          this.notifyStatus(`💨 足音に気づかれて「${b.spec.name}」が逃げちゃったよ。「そーっと」で近づいてみよう。`);
           this.removeAndRespawnBug(b);
         }
       }
@@ -2057,26 +2877,36 @@
     },
 
     updateNearbyInteract() {
-      const distOwl = Math.hypot(this.playerPos.x - 1.1, this.playerPos.z + 2.1);
-      const distBench = Math.hypot(this.playerPos.x - 6.6, this.playerPos.z + 1.5);
       const keySuffix = this.isTouchUi() ? '' : '（Space）';
 
-      if (distOwl < 2.9) {
+      // たからスポット優先
+      for (const sp of this.treasureSpots) {
+        if (!sp.dug && Math.hypot(this.playerPos.x - sp.x, this.playerPos.z - sp.z) < 2.2) {
+          this.nearbyInteract = { type: 'treasure', spot: sp, label: `✨ たからを ほる！${keySuffix}` };
+          return;
+        }
+      }
+
+      if (Math.hypot(this.playerPos.x - 1.1, this.playerPos.z + 2.2) < 2.9) {
         this.nearbyInteract = { type: 'owl', label: `🦉 ホー博士と話す${keySuffix}` };
         return;
       }
-      if (distBench < 2.6) {
+      if (Math.hypot(this.playerPos.x + 7.2, this.playerPos.z + 3.2) < 2.9) {
+        this.nearbyInteract = { type: 'shop', label: `🏪 にじいろマーケット${keySuffix}` };
+        return;
+      }
+      if (this.playerPos.x >= -6.6 && this.playerPos.x <= -1.4 && Math.abs(this.playerPos.z - 5.4) < 2.1) {
+        this.nearbyInteract = { type: 'garden', label: `🌱 花壇のおせわ${keySuffix}` };
+        return;
+      }
+      if (Math.hypot(this.playerPos.x - 6.8, this.playerPos.z + 1.5) < 2.6) {
         this.nearbyInteract = { type: 'workbench', label: `🔨 できることを増やす${keySuffix}` };
         return;
       }
       for (const rm of this.residentMeshes) {
         const d = Math.hypot(this.playerPos.x - rm.res.pos.x, this.playerPos.z - rm.res.pos.z);
-        if (d < 2.8) {
-          this.nearbyInteract = {
-            type: 'resident',
-            residentId: rm.res.id,
-            label: `${rm.res.emoji} ${rm.res.name}と話す${keySuffix}`
-          };
+        if (d < 2.6) {
+          this.nearbyInteract = { type: 'resident', residentId: rm.res.id, label: `${rm.res.emoji} ${rm.res.name}と話す${keySuffix}` };
           return;
         }
       }

@@ -13,6 +13,18 @@
     maxStamina: 100,
     apples: 1, // 木ゆらしでも増える回復りんご（最初から1個所持）
     baitCount: 1, // レア呼び寄せ「まきエサ」1個プレゼント！
+    savings: 0, // ちょきんばこ（夜に寝ると+5%利息）
+    seeds: { tulip: 1 }, // チューリップの種1個プレゼント
+    gardenPlots: [null, null, null], // 3つの3D花壇区画
+    treasuresMap: {}, // 見つけた宝もの図鑑
+    dramasDone: {}, // ライフスキル相談ドラマ記録
+    avatar: {
+      hairId: 'brown',
+      shirtId: 'emerald',
+      hatStyle: 'cap',
+      hatColorId: 'orange',
+      bagColorId: 'tan'
+    },
     combo: 0,
     completedMissions: [],
     equippedTool: 'rod',
@@ -44,7 +56,10 @@
       studyHelps: 0,
       restCount: 0,
       sellCount: 0,
-      shareCount: 0
+      shareCount: 0,
+      treasuresFound: 0,
+      flowersGrown: 0,
+      shopActions: 0
     },
     actionLogs: [],
     zukanPages: [],
@@ -103,6 +118,12 @@
         if (!memoryState.caughtBugMap) memoryState.caughtBugMap = {};
         if (!memoryState.residentEventsDone) memoryState.residentEventsDone = {};
         if (!memoryState.residentChats) memoryState.residentChats = {};
+        if (!memoryState.seeds) memoryState.seeds = { tulip: 1 };
+        if (!Array.isArray(memoryState.gardenPlots) || memoryState.gardenPlots.length < 3) memoryState.gardenPlots = [null, null, null];
+        if (!memoryState.treasuresMap) memoryState.treasuresMap = {};
+        if (!memoryState.dramasDone) memoryState.dramasDone = {};
+        if (!memoryState.avatar) memoryState.avatar = Object.assign({}, base.avatar);
+        if (typeof memoryState.savings !== 'number') memoryState.savings = 0;
         return memoryState;
       } catch (_) {
         memoryState = cloneDefault();
@@ -172,8 +193,13 @@
       }
       state.stamina = state.maxStamina || 100;
       state.stats.restCount = (state.stats.restCount || 0) + 1;
+      let interest = 0;
+      if ((state.savings || 0) > 0) {
+        interest = Math.max(1, Math.round(state.savings * 0.05));
+        state.savings += interest;
+      }
       const nextSlot = this.advanceTime(state); // 翌日の「あさ」へ
-      return { rested: true, slot: nextSlot };
+      return { rested: true, slot: nextSlot, interest };
     },
 
     getActiveMission(state) {

@@ -2130,3 +2130,241 @@ body.pad-hidden .touch-joystick {
     text-overflow: ellipsis;
   }
 }
+
+
+/* =========================================================
+ * 本格版アップグレードUI（描き下ろしポートレート・お店・花壇・着せ替え・成長レポート）
+ * ========================================================= */
+.char-portrait-svg {
+  display: block;
+  border-radius: 50%;
+  box-shadow: 0 4px 12px rgba(45, 72, 65, 0.16);
+  flex-shrink: 0;
+}
+
+.portrait-frame {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.portrait-frame-sm {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.welcome-cast-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.welcome-cast-item {
+  transition: transform 0.2s ease;
+}
+
+.welcome-cast-item:hover {
+  transform: translateY(-4px) scale(1.05);
+}
+
+.resident-hero-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: linear-gradient(135deg, #fffdf8 0%, #f1f9f4 100%);
+  border: 2px solid #d2e7dc;
+  border-radius: 18px;
+  padding: 12px 14px;
+}
+
+.owl-avatar-sm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hud-overlay-top-right {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 52%;
+}
+
+/* おみせ・金融リテラシーカード */
+.finance-card {
+  background: #fffdf6;
+  border: 2px solid #e6dcc0;
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+}
+
+.finance-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.finance-desc {
+  margin: 8px 0 10px;
+  font-size: 0.88rem;
+  color: #4f5f6e;
+  line-height: 1.55;
+}
+
+.finance-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.finance-progress-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #ffffff;
+  border: 1.5px solid #cde5d6;
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 0.9rem;
+}
+
+/* 花壇グリッド */
+.garden-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.garden-plot-card {
+  background: #fbfcf8;
+  border: 2px solid #d5e4cf;
+  border-radius: 16px;
+  padding: 12px 14px;
+}
+
+.garden-plot-card.bloomed {
+  background: linear-gradient(135deg, #fffdf4 0%, #fef1f6 100%);
+  border-color: #f4b6ce;
+}
+
+.garden-plot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* 図鑑の島ランドマーク表示 */
+.zukan-landmark-pill {
+  background: #eaf8f1;
+  border: 1.5px solid #a9dfc2;
+  color: #216649;
+  border-radius: 10px;
+  padding: 5px 9px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  margin: 4px 0 6px;
+}
+
+/* アバター着せ替えエディタ */
+.avatar-editor {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.avatar-preview-box {
+  background: linear-gradient(180deg, #effaf5 0%, #fdfaf0 100%);
+  border: 2px solid #cde5d9;
+  border-radius: 18px;
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.avatar-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.avatar-row-title {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #2f5b49;
+  margin-bottom: 6px;
+}
+
+.avatar-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.swatch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 2px solid #d7e5de;
+  background: #ffffff;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.swatch-btn:hover {
+  transform: translateY(-1px);
+  border-color: #82c4a8;
+}
+
+.swatch-btn.active {
+  background: #e6f7ef;
+  border-color: var(--primary);
+  color: #1d654b;
+}
+
+.swatch-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(0, 0, 0, 0.15);
+  display: inline-block;
+}
+
+@media (max-width: 720px) {
+  .avatar-editor {
+    grid-template-columns: 1fr;
+  }
+
+  .resident-hero-card {
+    flex-direction: column;
+    text-align: left;
+    align-items: flex-start;
+  }
+
+  .hud-overlay-top-right {
+    max-width: 70%;
+    gap: 4px;
+  }
+
+  .hud-overlay-top-right .btn {
+    padding: 5px 8px;
+    font-size: 0.75rem;
+  }
+}

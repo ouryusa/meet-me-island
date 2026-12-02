@@ -34,6 +34,7 @@
 
       const fishCount = Object.keys(state.caughtFishMap || {}).length;
       const bugCount = Object.keys(state.caughtBugMap || {}).length;
+      const treasureCount = Object.keys(state.treasuresMap || {}).length;
       const strengthCount = (state.zukanPages || []).length;
 
       let bodyHtml = '';
@@ -89,10 +90,51 @@
           <h3 class="zukan-section-title" style="margin-top:16px;">🦋 ${isPreschool ? 'むし ずかん' : '虫図鑑'}（${bugCount} / ${MMI.CONFIG.BUG_POOL.length}）</h3>
           <div class="zukan-grid">${bugHtml}</div>
         `;
+      } else if (tab === 'treatures') {
+        const tMap = state.treasuresMap || {};
+        const tCards = (MMI.CONFIG.TREASURE_POOL || []).map((tr) => {
+          const rec = tMap[tr.id];
+          const rmeta = MMI.CONFIG.RARITY_META[tr.rarity] || MMI.CONFIG.RARITY_META.normal;
+          if (rec) {
+            return `
+              <article class="zukan-card rarity-${tr.rarity}">
+                <div class="zukan-card-head">
+                  <span class="zukan-emoji">${tr.emoji}</span>
+                  <div>
+                    <strong>${tr.name}</strong><br />
+                    <span class="rarity-pill" style="background:${rmeta.color}">${rmeta.badge}</span>
+                  </div>
+                </div>
+                <p class="zukan-trivia">${tr.desc}</p>
+                <div class="zukan-meta-row">
+                  <span>価値：<strong>🪙 ${tr.value}</strong></span>
+                  <span>みつけた数：${rec.count}個</span>
+                </div>
+              </article>
+            `;
+          }
+          return `
+            <article class="zukan-card locked">
+              <div class="zukan-card-head">
+                <span class="zukan-emoji">❔</span>
+                <div>
+                  <strong>？？？</strong><br />
+                  <small>島のキラキラを掘って見つけよう！</small>
+                </div>
+              </div>
+            </article>
+          `;
+        }).join('');
+        bodyHtml = `
+          <h3 class="zukan-section-title">🧭 ${isPreschool ? 'たからもの ずかん' : '宝もの図鑑'}（${treasureCount} / ${(MMI.CONFIG.TREASURE_POOL || []).length}）</h3>
+          <div class="zukan-grid">${tCards}</div>
+        `;
       } else {
         const pages = state.zukanPages || [];
+        const landmarks = MMI.CONFIG.ISLAND_LANDMARKS || [];
         const cards = MMI.CONFIG.STRENGTHS.map((def) => {
           const page = pages.find((p) => p.strengthId === def.id);
+          const lm = landmarks.find((l) => l.strengthId === def.id);
           const title = isYoung ? def.titleEasy : def.title;
           const summary = isYoung ? def.summaryEasy : def.summary;
           const weak = isYoung ? def.weakEasy : def.weak;
@@ -107,6 +149,7 @@
                     <small>${page.createdAt}</small>
                   </div>
                 </div>
+                ${lm ? `<div class="zukan-landmark-pill">🏝️ 島に建ったもの：${lm.emoji} ${isYoung ? lm.nameEasy : lm.name}</div>` : ''}
                 <div class="zukan-mini-good"><strong>✨ ${age.ui.goodTitle}：</strong>${summary}</div>
                 <div class="zukan-mini-weak"><strong>🌱 ${age.ui.weakTitle}：</strong>${weak}</div>
                 <div class="zukan-evidence">
@@ -122,14 +165,14 @@
                 <span class="zukan-emoji">❔</span>
                 <div>
                   <strong>${isPreschool ? 'まだ みつかっていないよ' : 'まだ見つかっていないページ'}</strong><br />
-                  <small>${isPreschool ? 'ホーはかせと おはなししよう！' : '島で遊んでホー博士とふりかえろう！'}</small>
+                  <small>${lm ? `みつかると ${lm.emoji} ${isYoung ? lm.nameEasy : lm.name} が建つよ！` : '島で遊んでホー博士とふりかえろう！'}</small>
                 </div>
               </div>
             </article>
           `;
         }).join('');
         bodyHtml = `
-          <p style="margin-top:0;">${isPreschool ? 'みつけた 数' : '見つけたページ'}：<strong>${strengthCount} / ${MMI.CONFIG.STRENGTHS.length}</strong></p>
+          <p style="margin-top:0;">${isPreschool ? 'みつけた 数' : '見つけたページ'}：<strong>${strengthCount} / ${MMI.CONFIG.STRENGTHS.length}</strong>（強みが増えるほど3Dの島もにぎやかに育ちます）</p>
           <div class="zukan-grid">${cards}</div>
         `;
       }
@@ -137,6 +180,7 @@
       container.innerHTML = `
         <div class="zukan-tabs">
           <button type="button" class="btn ${tab === 'creatures' ? 'btn-primary' : 'btn-soft'}" data-ztab="creatures">${age.ui.zukanCreatureTab}（${fishCount + bugCount}/${MMI.CONFIG.FISH_POOL.length + MMI.CONFIG.BUG_POOL.length}）</button>
+          <button type="button" class="btn ${tab === 'treatures' ? 'btn-primary' : 'btn-soft'}" data-ztab="treatures">${age.ui.zukanTreasureTab || '🧭 たからもの'}（${treasureCount}/${(MMI.CONFIG.TREASURE_POOL || []).length}）</button>
           <button type="button" class="btn ${tab === 'strengths' ? 'btn-primary' : 'btn-soft'}" data-ztab="strengths">${age.ui.zukanStrengthTab}（${strengthCount}/${MMI.CONFIG.STRENGTHS.length}）</button>
         </div>
         ${bodyHtml}

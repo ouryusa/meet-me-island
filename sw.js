@@ -1,5 +1,5 @@
 /* Meet Me Island 3D - オフラインキャッシュ用 Service Worker */
-const CACHE_NAME = 'mmi-3d-offline-v2';
+const CACHE_NAME = 'mmi-3d-offline-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -13,9 +13,11 @@ const ASSETS = [
   './js/sfx.js',
   './js/voice.js',
   './js/safety.js',
+  './js/portraits.js',
   './js/gemini.js',
   './js/study.js',
   './js/residents.js',
+  './js/activities.js',
   './js/typecard.js',
   './js/zukan.js',
   './js/world3d.js',

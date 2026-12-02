@@ -34,6 +34,9 @@
     const elBadgeUnlocks = document.getElementById('badge-unlocks');
     const elBadgeZukan = document.getElementById('badge-zukan');
     const elBadgeResidents = document.getElementById('badge-residents');
+    const elBadgeDramas = document.getElementById('badge-dramas');
+    const elWelcomeCastRow = document.getElementById('welcome-cast-row');
+    const elOwlPortraitSlot = document.getElementById('owl-portrait-slot');
     const elGuideText = document.getElementById('island-guide-text');
     const elToast = document.getElementById('celebration-toast');
     const elWorldWrap = document.getElementById('world-3d-wrap');
@@ -73,10 +76,20 @@
     const modalSettings = document.getElementById('modal-settings');
     const modalResidentList = document.getElementById('modal-resident-list');
     const modalResident = document.getElementById('modal-resident');
+    const modalShop = document.getElementById('modal-shop');
+    const modalGarden = document.getElementById('modal-garden');
+    const modalDrama = document.getElementById('modal-drama');
+    const modalAvatar = document.getElementById('modal-avatar');
+    const modalParentReport = document.getElementById('modal-parent-report');
 
     const elResidentListBody = document.getElementById('resident-list-body');
     const elResidentBody = document.getElementById('resident-modal-body');
     const elResidentTitle = document.getElementById('resident-modal-title');
+    const elShopBody = document.getElementById('shop-body');
+    const elGardenBody = document.getElementById('garden-body');
+    const elDramaBody = document.getElementById('drama-body');
+    const elAvatarBody = document.getElementById('avatar-body');
+    const elParentReportBody = document.getElementById('parent-report-body');
 
     const elCatchInner = document.getElementById('catch-card-inner');
     const elUnlocksBody = document.getElementById('unlocks-body');
@@ -173,7 +186,10 @@
     }
 
     // 枠外タップでモーダルを閉じる（ウェルカム画面と捕獲リザルト以外）
-    [modalUnlocks, modalOwl, modalZukan, modalTypeCard, modalLogs, modalSettings, modalResidentList, modalResident].forEach((m) => {
+    [
+      modalUnlocks, modalOwl, modalZukan, modalTypeCard, modalLogs, modalSettings,
+      modalResidentList, modalResident, modalShop, modalGarden, modalDrama, modalAvatar, modalParentReport
+    ].forEach((m) => {
       if (!m) return;
       m.addEventListener('click', (e) => {
         if (e.target === m) hideModal(m);
@@ -184,8 +200,19 @@
       return [
         modalWelcome, modalCatch, modalUnlocks, modalOwl,
         modalZukan, modalTypeCard, modalLogs, modalSettings,
-        modalResidentList, modalResident
+        modalResidentList, modalResident, modalShop, modalGarden,
+        modalDrama, modalAvatar, modalParentReport
       ].some((m) => m && !m.classList.contains('hidden'));
+    }
+
+    // 描き下ろしSVGポートレートをウェルカム画面・ホー博士モーダルへ描画
+    if (elWelcomeCastRow && MMI.Portraits) {
+      elWelcomeCastRow.innerHTML = ['owl', 'ganta', 'mike', 'haru', 'koharu', 'ren']
+        .map((cid) => `<div class="welcome-cast-item">${MMI.Portraits.render(cid, { size: 58 })}</div>`)
+        .join('');
+    }
+    if (elOwlPortraitSlot && MMI.Portraits) {
+      elOwlPortraitSlot.innerHTML = MMI.Portraits.render('owl', { size: 50 });
     }
 
     function showToast(message) {
@@ -327,11 +354,15 @@
       elHudMode.textContent = hasKey ? '✨ Gemini AIモード' : '🌱 おためしモード';
       elBadgeUnlocks.textContent = `${(state.unlocks || []).length}/${MMI.CONFIG.UNLOCKS.length}`;
 
-      const totalFound = Object.keys(state.caughtFishMap || {}).length + Object.keys(state.caughtBugMap || {}).length;
+      const totalFound = Object.keys(state.caughtFishMap || {}).length + Object.keys(state.caughtBugMap || {}).length + Object.keys(state.treasuresMap || {}).length;
       elBadgeZukan.textContent = String(totalFound);
       if (elBadgeResidents) {
         const resDoneCount = Object.keys(state.residentEventsDone || {}).length;
         elBadgeResidents.textContent = `${resDoneCount}/${(MMI.RESIDENTS || []).length}`;
+      }
+      if (elBadgeDramas) {
+        const dramaDoneCount = Object.keys(state.dramasDone || {}).length;
+        elBadgeDramas.textContent = `${dramaDoneCount}/${(MMI.CONFIG.LIFE_DRAMAS || []).length}`;
       }
 
       btnSound.textContent = state.soundMuted ? '🔇' : '🔊';
@@ -433,6 +464,67 @@
       showModal(modalCatch);
     }
 
+    // たからさがし発見モーダル
+    function handleTreasureFound() {
+      const pool = MMI.CONFIG.TREASURE_POOL || [];
+      if (pool.length === 0) return;
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+      if (!state.treasuresMap) state.treasuresMap = {};
+      const prev = state.treasuresMap[picked.id];
+      const isNew = !prev;
+      state.treasuresMap[picked.id] = { count: (prev ? prev.count : 0) + 1 };
+      state.stats.treasuresFound = (state.stats.treasuresFound || 0) + 1;
+      MMI.Storage.saveState(state);
+
+      const rmeta = MMI.CONFIG.RARITY_META[picked.rarity] || MMI.CONFIG.RARITY_META.normal;
+      const shareCoins = Math.max(8, Math.round(picked.value * 0.45));
+      MMI.Voice.speak(`わあ！${picked.name}を みつけたよ！${picked.desc}`, state.ageGroup, false, { speakerId: 'ren' });
+
+      elCatchInner.className = `modal-card modal-catch catch-rarity-${picked.rarity}`;
+      elCatchInner.innerHTML = `
+        <div class="catch-banner" style="background:${rmeta.color}">🧭 たからもの発見！</div>
+        <div class="catch-emoji">${picked.emoji}</div>
+        <h2 id="catch-title" class="catch-name">${picked.name}</h2>
+        <div class="catch-tags">
+          ${isNew ? '<span class="pill pill-new">🆕 たからずかんNEW！</span>' : '<span class="pill">🧭 発見ずみ</span>'}
+          <span class="pill">🪙 価値 ${picked.value}コイン</span>
+        </div>
+        <div class="catch-trivia">✨ ${picked.desc}</div>
+        <div class="choice-list">
+          <button type="button" class="choice-btn" id="btn-tr-sell">
+            <strong>🪙 おみせで買い取ってもらう（+${picked.value}コイン）</strong>
+            <small>コインを貯めて島や道具をどんどん育てよう</small>
+          </button>
+          <button type="button" class="choice-btn" id="btn-tr-share">
+            <strong>🎁 島の広場に飾ってみんなに見せる（+${shareCoins}コイン）</strong>
+            <small>みんなで発見を分かち合うやさしい選び方</small>
+          </button>
+        </div>
+      `;
+
+      elCatchInner.querySelector('#btn-tr-sell').addEventListener('click', () => {
+        state.coins += picked.value;
+        state.stats.sellCount += 1;
+        MMI.Storage.addActionLog(state, { category: 'たからさがし', scene: picked.name, choice: `売って +${picked.value}コイン貯めた`, detail: picked.desc });
+        hideModal(modalCatch);
+        checkMissionProgress();
+        updateHUD();
+        showToast(`🪙 ${picked.name}で +${picked.value}コイン獲得！`);
+      });
+
+      elCatchInner.querySelector('#btn-tr-share').addEventListener('click', () => {
+        state.coins += shareCoins;
+        state.stats.shareCount += 1;
+        MMI.Storage.addActionLog(state, { category: 'たからさがし（分かち合い）', scene: picked.name, choice: '島の広場に飾ってみんなに見せた', detail: `お礼 +${shareCoins}コイン` });
+        hideModal(modalCatch);
+        checkMissionProgress();
+        updateHUD();
+        showToast(`🎁 住人たちが「すごい宝ものだね！」と喜んでいるよ！`);
+      });
+
+      showModal(modalCatch);
+    }
+
     // 3Dワールド起動
     MMI.World3D.init(elWorldWrap, state, {
       isModalOpen: isAnyModalOpen,
@@ -442,6 +534,9 @@
       onSelectTool: (tool) => selectTool(tool),
       onOpenOwl: () => openOwlModal(),
       onOpenUnlocks: () => openUnlocksModal(),
+      onOpenShop: () => openShopModal(),
+      onOpenGarden: () => openGardenModal(),
+      onTreasureFound: () => handleTreasureFound(),
       onOpenResident: (residentId) => openResidentModal(residentId),
       onCatchResult: (result) => {
         checkMissionProgress();
@@ -645,7 +740,8 @@
         MMI.World3D.refreshWildlifeForTime();
         MMI.Sfx.unlock();
         updateHUD();
-        const msg = `🌅 ぐっすり寝て元気まんたん！あたらしい朝（${state.day}日目）がきたよ。`;
+        const interestNote = res.interest > 0 ? `（ちょきんばこに +${res.interest}コイン利息がついたよ！）` : '';
+        const msg = `🌅 ぐっすり寝て元気まんたん！あたらしい朝（${state.day}日目）がきたよ。${interestNote}`;
         elGuideText.textContent = `${msg} ${res.slot.hint}`;
         showToast(msg);
       });
@@ -739,6 +835,14 @@
           checkMissionProgress();
           updateHUD();
           showToast(`🤝 ${r.name}のお手伝いクリア！（お礼：${giftText || '+25コイン'}）`);
+        },
+        onOpenShop: () => {
+          hideModal(modalResident);
+          openShopModal();
+        },
+        onOpenDrama: () => {
+          hideModal(modalResident);
+          openDramaModal();
         }
       });
       hideModal(modalResidentList);
@@ -750,10 +854,11 @@
       const doneMap = state.residentEventsDone || {};
       const html = (MMI.RESIDENTS || []).map((r) => {
         const done = doneMap[r.id];
+        const pHtml = MMI.Portraits ? MMI.Portraits.render(r.id, { size: 64 }) : `<span class="unlock-emoji">${r.emoji}</span>`;
         return `
           <div class="unlock-card ${done ? 'owned' : ''}">
             <div class="unlock-head">
-              <span class="unlock-emoji">${r.emoji}</span>
+              <div class="portrait-frame-sm">${pHtml}</div>
               <div style="flex:1;">
                 <span class="scene-step-tag" style="margin-bottom:4px;">${isYoung ? r.eriksonEasy : r.eriksonAxis}</span>
                 <h3 style="margin:0;font-size:1.05rem;">${r.name}（${r.species}）</h3>
@@ -761,7 +866,7 @@
               </div>
             </div>
             <div class="unlock-footer">
-              <span class="unlock-effect">${done ? `✅ こたえたこと：「${done.choiceLabel}」` : '💌 イベントあり（+20コイン）'}</span>
+              <span class="unlock-effect">${done ? `✅ こたえたこと：「${done.choiceLabel}」` : '💌 相談イベントあり（+20コイン）'}</span>
               <button type="button" class="btn btn-primary" data-talk-res="${r.id}">💬 はなしかける</button>
             </div>
           </div>
@@ -769,7 +874,7 @@
       }).join('');
 
       elResidentListBody.innerHTML = `
-        <p style="margin-top:0;">島の中を歩いて住人に近づいても話しかけられるよ！ここから直接お話しすることもできます。</p>
+        <p style="margin-top:0;">島の中を歩いて5人の住人に近づいても話しかけられるよ！ここから直接お話しすることもできます。</p>
         <div class="unlock-list">${html}</div>
       `;
       elResidentListBody.querySelectorAll('[data-talk-res]').forEach((btn) => {
@@ -778,9 +883,72 @@
       showModal(modalResidentList);
     }
 
+    // 新アクティビティモーダル群（お店・花壇・相談ドラマ・着せ替え・保護者レポート）
+    function openShopModal(tab) {
+      MMI.Activities.renderShopModal(elShopBody, state, {
+        onUpdated: (msg) => {
+          checkMissionProgress();
+          updateHUD();
+          if (msg) showToast(msg);
+        }
+      }, tab);
+      showModal(modalShop);
+    }
+
+    function openGardenModal() {
+      MMI.Activities.renderGardenModal(elGardenBody, state, {
+        onUpdated: (msg) => {
+          checkMissionProgress();
+          updateHUD();
+          if (msg) showToast(msg);
+        },
+        onOpenShop: () => {
+          hideModal(modalGarden);
+          openShopModal('buy');
+        }
+      });
+      showModal(modalGarden);
+    }
+
+    function openDramaModal(dramaId) {
+      MMI.Activities.renderDramaModal(elDramaBody, state, {
+        onUpdated: (msg) => {
+          checkMissionProgress();
+          updateHUD();
+          if (msg) showToast(msg);
+        }
+      }, dramaId);
+      showModal(modalDrama);
+    }
+
+    function openAvatarModal() {
+      MMI.Activities.renderAvatarModal(elAvatarBody, state, {
+        onUpdated: (msg) => {
+          updateHUD();
+          if (msg) showToast(msg);
+        }
+      });
+      showModal(modalAvatar);
+    }
+
+    function openParentReportModal() {
+      MMI.Activities.renderParentReportModal(elParentReportBody, state);
+      showModal(modalParentReport);
+    }
+
     document.getElementById('btn-open-residents').addEventListener('click', openResidentListModal);
     document.getElementById('btn-close-resident-list').addEventListener('click', () => hideModal(modalResidentList));
     document.getElementById('btn-close-resident').addEventListener('click', () => hideModal(modalResident));
+    document.getElementById('btn-open-shop').addEventListener('click', () => openShopModal('buy'));
+    document.getElementById('btn-close-shop').addEventListener('click', () => hideModal(modalShop));
+    document.getElementById('btn-open-garden').addEventListener('click', openGardenModal);
+    document.getElementById('btn-close-garden').addEventListener('click', () => hideModal(modalGarden));
+    document.getElementById('btn-open-drama').addEventListener('click', () => openDramaModal(null));
+    document.getElementById('btn-close-drama').addEventListener('click', () => hideModal(modalDrama));
+    document.getElementById('btn-open-avatar').addEventListener('click', openAvatarModal);
+    document.getElementById('btn-close-avatar').addEventListener('click', () => hideModal(modalAvatar));
+    document.getElementById('btn-open-parent-report').addEventListener('click', openParentReportModal);
+    document.getElementById('btn-close-parent-report').addEventListener('click', () => hideModal(modalParentReport));
 
     // フクロウ会話モーダル（読み上げボタンつき）
     function escapeHtml(str) {
@@ -822,8 +990,8 @@
       if (state.chatHistory.length === 0) {
         const isPreschool = state.ageGroup === 'preschool';
         const greet = isPreschool
-          ? 'ホーホー！こんにちは。ぼくは しまの あんないやくの ホーはかせ だよ。きょうの あそびを ふりかえるボタンを おすと、きみの とくいなことと これから のびるところを いっしょに みつけられるよ！'
-          : 'ホーホー！こんにちは。島の案内役のホー博士だよ。「今日の遊び方をふりかえる」ボタンを押すと、釣りや虫取りの遊び方から、得意なところとこれから伸びるところを一緒に見つけられるよ！';
+          ? 'こんにちは。しまの あんないやくの ホーはかせ だよ。「きょうの あそびを ふりかえる」ボタンを おすと、きみの とくいなことと これから のびるところを みつけて、しまも どんどん そだっていくよ。'
+          : 'こんにちは。島の案内役のホー博士です。「今日の遊び方をふりかえる」ボタンを押すと、これまでの遊びから強みが見つかり、島に灯台や花畑が建って育っていきますよ。';
         appendChatMessage('owl', greet);
       } else {
         renderChatMessages();
@@ -843,13 +1011,17 @@
       appendChatMessage('owl', result.text);
 
       const unlocked = MMI.Zukan.unlockStrength(state, result.strength, result.evidence, result.text);
+      checkMissionProgress();
       updateHUD();
       if (unlocked.addedPage) {
         const isYoung = state.ageGroup === 'preschool' || state.ageGroup === 'elementary';
         const title = isYoung ? result.strength.titleEasy : result.strength.title;
-        const notice = `🎉 ずかんに『${title}』が ふえたよ！`;
+        const lm = (MMI.CONFIG.ISLAND_LANDMARKS || []).find((l) => l.strengthId === result.strength.id);
+        const lmNote = lm ? ` さらに島に「${lm.emoji} ${isYoung ? lm.nameEasy : lm.name}」が建ったよ！` : '';
+        const notice = `🎉 ずかんに『${title}』がふえたよ！${lmNote}`;
         appendChatMessage('system', notice);
         showToast(notice);
+        MMI.Sfx.unlock();
       }
       btn.disabled = false;
     });
@@ -966,6 +1138,8 @@
       state = MMI.Storage.resetProgress();
       MMI.World3D.state = state;
       MMI.World3D.playerPos = { x: 0, z: 6.5 };
+      if (MMI.World3D.refreshPlayerAvatar) MMI.World3D.refreshPlayerAvatar();
+      if (MMI.World3D.spawnTreasureSpots) MMI.World3D.spawnTreasureSpots();
       MMI.World3D.syncUnlocksAndTheme();
       hideModal(modalSettings);
       showModal(modalWelcome);
